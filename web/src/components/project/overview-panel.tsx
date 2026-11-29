@@ -27,6 +27,15 @@ import { LabeledField, OptionSelect } from "@/components/common";
 import { useMe } from "@/components/app-shell";
 import { NextAction, shortDate, userLabel } from "@/components/sales/status";
 import { UserSelect } from "@/components/sales/user-select";
+import {
+  ActualsCard,
+  EstimatesCard,
+  InvoicesCard,
+  MembersCard,
+  RecentActivityCard,
+  SecurityCard,
+  type OpenTab,
+} from "@/components/project/overview-cards";
 
 const STEPS: ProjectStatus[] = ["inquiry", "proposal", "negotiation", "won", "development", "maintenance"];
 
@@ -36,22 +45,36 @@ export function StatusStepper({ project }: { project: Project }) {
   if (!project.status) return null;
   const current = STEPS.indexOf(project.status);
   return (
-    <div className="flex flex-wrap items-center gap-1 text-xs">
-      {STEPS.map((s, i) => (
-        <span
-          key={s}
-          className={cn(
-            "flex items-center gap-1 rounded-full border px-2 py-0.5",
-            i < current && "border-transparent bg-muted text-muted-foreground",
-            i === current && "border-primary bg-primary text-primary-foreground",
-            i > current && "text-muted-foreground",
-          )}
-        >
-          {i < current && <CheckIcon className="size-3" />}
-          {t(s)}
-        </span>
-      ))}
-      {current < 0 && <span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-700 dark:text-amber-300">{t(project.status)}</span>}
+    <div className="flex flex-wrap items-center gap-2">
+      <ol aria-label={t(project.status)} className="flex min-w-0 flex-1 overflow-x-auto rounded-lg border text-sm">
+        {STEPS.map((s, i) => (
+          <li
+            key={s}
+            aria-current={i === current ? "step" : undefined}
+            className={cn(
+              "flex flex-auto items-center gap-2 px-3.5 py-2 whitespace-nowrap",
+              i > 0 && "border-l",
+              i < current && "text-foreground/80",
+              i === current && "bg-muted/60 font-semibold",
+              i > current && "text-muted-foreground",
+            )}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
+                i < current && "bg-muted text-foreground",
+                i === current && "bg-primary text-primary-foreground",
+                i > current && "ring-1 ring-border ring-inset",
+              )}
+            >
+              {i < current ? <CheckIcon className="size-3" /> : i + 1}
+            </span>
+            {t(s)}
+          </li>
+        ))}
+      </ol>
+      {current < 0 && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300">{t(project.status)}</span>}
     </div>
   );
 }
@@ -69,93 +92,108 @@ export function OverviewPanel({
   project,
   canManage,
   onSaved,
+  openTab,
 }: {
   project: Project;
   canManage: boolean;
   onSaved: () => void;
+  openTab: OpenTab;
 }) {
   const t = useTranslations();
   const me = useMe();
   const [editing, setEditing] = useState(false);
   const canEdit = canManage || project.can_sell;
 
+  const deal = !me.is_partner && project.is_deal;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("overview.basics")}</CardTitle>
-          {canEdit && (
-            <CardAction>
-              <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-                <PencilIcon /> {t("common.edit")}
-              </Button>
-            </CardAction>
-          )}
-        </CardHeader>
-        <CardContent className="divide-y">
-          {!me.is_partner && (
-            <Row label={t("projects.customer")}>
-              {project.customer ? (
-                me.can_see_customers ? (
-                  <Link href={{ pathname: "/customers/detail/", query: { id: project.customer.id } }} className="hover:underline">
-                    {project.customer.name}
-                  </Link>
-                ) : (
-                  project.customer.name
-                )
-              ) : (
-                t("projects.internal")
-              )}
-            </Row>
-          )}
-          <Row label={t("projects.method")}>{t(`labels.method.${project.method}`)}</Row>
-          <Row label={t("projects.manager")}>{userLabel(project.manager)}</Row>
-          <Row label={t("projects.period")}>
-            {project.starts_on || project.ends_on ? `${shortDate(project.starts_on)} – ${shortDate(project.ends_on)}` : "—"}
-          </Row>
-          {!me.is_partner && (
-            <>
-              <Row label={t("projects.salesOwner")}>{userLabel(project.sales_owner)}</Row>
-              <Row label={t("overview.orderedOn")}>{shortDate(project.ordered_on)}</Row>
-            </>
-          )}
-        </CardContent>
-      </Card>
-      {!me.is_partner && (
+    <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
+      <div className="flex min-w-0 flex-col gap-4 xl:flex-[2]">
+        {!me.is_partner && <EstimatesCard project={project} openTab={openTab} />}
+        {!me.is_partner && !deal && <InvoicesCard project={project} openTab={openTab} />}
+        {!me.is_partner && !deal && <ActualsCard project={project} openTab={openTab} />}
+        {(me.is_partner || deal) && <SecurityCard project={project} openTab={openTab} />}
+        {me.is_partner && <MembersCard project={project} openTab={openTab} />}
+      </div>
+      <div className="flex min-w-0 flex-col gap-4 xl:flex-1">
         <Card>
           <CardHeader>
-            <CardTitle>{project.is_deal ? t("overview.deal") : t("overview.money")}</CardTitle>
+            <CardTitle>{t("overview.basics")}</CardTitle>
+            {canEdit && (
+              <CardAction>
+                <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                  <PencilIcon /> {t("common.edit")}
+                </Button>
+              </CardAction>
+            )}
           </CardHeader>
           <CardContent className="divide-y">
-            {project.is_deal ? (
-              <>
-                <Row label={t("projects.expectedAmount")}>{yen(project.expected_amount)}</Row>
-                <Row label={t("overview.openEstimates")}>
-                  {project.estimate_count ? yen(project.open_estimate_amount) : t("projects.noEstimate")}
-                </Row>
-                <Row label={t("projects.probability")}>{project.probability != null ? `${project.probability}%` : "—"}</Row>
-                <Row label={t("projects.nextAction")}>
-                  <NextAction text={project.next_action} on={project.next_action_on} />
-                </Row>
-              </>
-            ) : (
-              <>
-                <Row label={t("overview.wonAmount")}>{yen(project.won_amount)}</Row>
-                <Row label={t("projects.monthly")}>
-                  {project.monthly_amount != null ? t("projects.perMonth", { amount: yen(project.monthly_amount) }) : "—"}
-                </Row>
-                <Row label={t("overview.openEstimates")}>{project.open_estimate_amount ? yen(project.open_estimate_amount) : "—"}</Row>
-              </>
+            {!me.is_partner && (
+              <Row label={t("projects.customer")}>
+                {project.customer ? (
+                  me.can_see_customers ? (
+                    <Link href={{ pathname: "/customers/detail/", query: { id: project.customer.id } }} className="hover:underline">
+                      {project.customer.name}
+                    </Link>
+                  ) : (
+                    project.customer.name
+                  )
+                ) : (
+                  t("projects.internal")
+                )}
+              </Row>
             )}
-            {project.status === "lost" && (
+            <Row label={t("projects.method")}>{t(`labels.method.${project.method}`)}</Row>
+            <Row label={t("projects.manager")}>{userLabel(project.manager)}</Row>
+            <Row label={t("projects.period")}>
+              {project.starts_on || project.ends_on ? `${shortDate(project.starts_on)} – ${shortDate(project.ends_on)}` : "—"}
+            </Row>
+            {!me.is_partner && (
               <>
-                <Row label={t("projects.lostReason")}>{project.lost_reason ?? "—"}</Row>
-                <Row label={t("overview.competitor")}>{project.competitor ?? "—"}</Row>
+                <Row label={t("projects.salesOwner")}>{userLabel(project.sales_owner)}</Row>
+                <Row label={t("overview.orderedOn")}>{shortDate(project.ordered_on)}</Row>
               </>
             )}
           </CardContent>
         </Card>
-      )}
+        {!me.is_partner && (
+          <Card>
+            <CardHeader>
+              <CardTitle>{project.is_deal ? t("overview.deal") : t("overview.money")}</CardTitle>
+            </CardHeader>
+            <CardContent className="divide-y">
+              {project.is_deal ? (
+                <>
+                  <Row label={t("projects.expectedAmount")}>{yen(project.expected_amount)}</Row>
+                  <Row label={t("overview.openEstimates")}>
+                    {project.estimate_count ? yen(project.open_estimate_amount) : t("projects.noEstimate")}
+                  </Row>
+                  <Row label={t("projects.probability")}>{project.probability != null ? `${project.probability}%` : "—"}</Row>
+                  <Row label={t("projects.nextAction")}>
+                    <NextAction text={project.next_action} on={project.next_action_on} />
+                  </Row>
+                </>
+              ) : (
+                <>
+                  <Row label={t("overview.wonAmount")}>{yen(project.won_amount)}</Row>
+                  <Row label={t("projects.monthly")}>
+                    {project.monthly_amount != null ? t("projects.perMonth", { amount: yen(project.monthly_amount) }) : "—"}
+                  </Row>
+                  <Row label={t("overview.openEstimates")}>{project.open_estimate_amount ? yen(project.open_estimate_amount) : "—"}</Row>
+                </>
+              )}
+              {project.status === "lost" && (
+                <>
+                  <Row label={t("projects.lostReason")}>{project.lost_reason ?? "—"}</Row>
+                  <Row label={t("overview.competitor")}>{project.competitor ?? "—"}</Row>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        )}
+        {!me.is_partner && !deal && <SecurityCard project={project} openTab={openTab} />}
+        {!me.is_partner && <MembersCard project={project} openTab={openTab} />}
+        {!me.is_partner && <RecentActivityCard project={project} openTab={openTab} />}
+      </div>
       {editing && <EditProjectDialog project={project} canManage={canManage} onClose={() => setEditing(false)} onSaved={onSaved} />}
     </div>
   );

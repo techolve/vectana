@@ -180,7 +180,9 @@
     "myOverdue": "うち期限超過 {count}",
     "tasksMine": "自分",
     "tasksTeam": "チーム",
-    "tasksUnassigned": "未割り当て"
+    "tasksUnassigned": "未割り当て",
+    "assign": "割り当てる →",
+    "seeAll": "すべて見る →"
   },
   "matches": {
     "severity": "重大度",
@@ -276,7 +278,14 @@
       "actuals": "見積と実績",
       "repos": "リポジトリ連携"
     },
-    "noMatches": "ヒットした脆弱性はありません"
+    "noMatches": "ヒットした脆弱性はありません",
+    "settingsNav": {
+      "basic": "基本情報",
+      "members": "メンバー",
+      "repos": "GitHub・GitLab 連携",
+      "webhooks": "通知（Webhook）",
+      "tokens": "CI 連携"
+    }
   },
   "packages": {
     "manual": "手動で登録",
@@ -833,7 +842,7 @@
   },
   "timesheet": {
     "title": "実績工数",
-    "description": "週ごとに、タスク別の作業時間を入れます。Excel から貼り付けもできます。",
+    "description": "日ごとに、タスクに使った時間を入れます。Excel・スプレッドシートと同じように、範囲を選んでコピー・貼り付けできます。",
     "prevWeek": "前の週",
     "nextWeek": "次の週",
     "thisWeek": "今週",
@@ -849,7 +858,6 @@
     "estimateOf": "見積 {hours} 時間",
     "hours": "{hours}h",
     "dayTotal": "日計",
-    "pasteHint": "セルを選んで Excel やスプレッドシートの範囲を貼り付けると、まとめて入ります。",
     "pasteTooMany": "行が足りない分は貼り付けませんでした。先に行を追加してください。",
     "discard": "保存していない入力があります。破棄して移動しますか？",
     "submit": "週を提出",
@@ -867,7 +875,24 @@
     "taskHint": "タスクを選ぶと、見積との差が出ます。",
     "label": "作業名",
     "labelPlaceholder": "例：社内会議、研修",
-    "alreadyListed": "その行はすでにあります"
+    "alreadyListed": "その行はすでにあります",
+    "kind": "種別",
+    "rowNo": "行",
+    "cellPosition": "{row} 行目 ・ {day}",
+    "value": "値",
+    "copyTable": "表をコピー",
+    "copied": "表をコピーしました。Excel やスプレッドシートに貼り付けられます。",
+    "importFile": "CSV・TSV を取り込む",
+    "imported": "{name} を取り込みました",
+    "pasted": "{rows} 行 × {cols} 列を貼り付けました",
+    "undo": "元に戻す",
+    "unmatched": "一致するタスクがない行は飛ばしました: {names}。先に行を追加してください。",
+    "hintPaste": "Excel・スプレッドシートの範囲をそのまま貼り付け（タスク名の列ごと貼ると名前で合わせます）",
+    "hintCopy": "選んだ範囲をコピー",
+    "hintSelect": "範囲を選ぶ（ドラッグでも可）",
+    "hintMove": "下のセルへ",
+    "hintFill": "右下の四角をドラッグして同じ値を続ける",
+    "hintDelete": "選んだ範囲を消す"
   },
   "activity": {
     "add": "商談メモを追加",
@@ -1045,5 +1070,35 @@
     "revokeNote": "あとから「個人設定 → 個人用トークン」でいつでも取り消せます。",
     "invalid": "この認可リクエストは正しくありません。接続元のアプリからやり直してください。",
     "unknownClient": "不明なクライアント"
+  },
+  "overviewCards": {
+    "estimates": "見積",
+    "estimatesHint": "追加開発や保守更新も、このプロジェクトの見積として追加します",
+    "openEstimates": "見積を開く",
+    "estimate": "見積",
+    "kind": "種類",
+    "amount": "金額",
+    "effort": "見積工数",
+    "status": "状態",
+    "date": "日付",
+    "days": "{days} 人日",
+    "invoices": "請求予定",
+    "invoicesHint": "受注した見積から作った請求の予定。請求書は会計ソフトで発行し、経理が請求済・入金済をつけます。",
+    "editSchedule": "見積タブで編集 →",
+    "noInvoices": "まだ請求予定はありません。受注した見積から作れます。",
+    "invoice": "内容",
+    "plannedOn": "予定日",
+    "amountExTax": "金額（税抜）",
+    "actuals": "見積と実績（フェーズ別）",
+    "actualsHint": "オレンジは見積を超えたフェーズ",
+    "details": "詳しく見る →",
+    "actualOfEstimate": "実績 {actual} / 見積 {estimate} 人日",
+    "total": "合計",
+    "security": "セキュリティ対応",
+    "securityOpen": "件の対応が未完了",
+    "members": "メンバー",
+    "manage": "管理 →",
+    "noMembers": "メンバーはいません",
+    "activity": "最近の商談メモ"
   }
 }

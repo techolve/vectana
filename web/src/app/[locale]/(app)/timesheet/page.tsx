@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, PlusIcon, SendIcon, Trash2Icon, Undo2Icon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeftIcon, ChevronRightIcon, ClipboardCopyIcon, CopyIcon, FileUpIcon, PlusIcon, SendIcon, Undo2Icon } from "lucide-react";
 import { toast } from "sonner";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
 import {
   addDaysISO,
@@ -22,36 +22,24 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ErrorText, LabeledField, OptionSelect, PageHeader } from "@/components/common";
 import { userLabel } from "@/components/sales/status";
-import { TaskKindBadge, useTaskTitle } from "@/components/task/task-common";
-
-type Draft = Omit<TimesheetRow, "hours"> & {
-  key: string;
-  hours: string[];
-  saved: number; // this row's hours of the week as last saved (part of actual_hours)
-};
-
-const rowKey = (r: Pick<TimesheetRow, "project_id" | "task_id" | "label">) =>
-  `${r.project_id ?? ""}|${r.task_id ?? ""}|${r.label ?? ""}`;
-
-function toDraft(r: TimesheetRow): Draft {
-  return {
-    ...r,
-    key: rowKey(r),
-    hours: r.hours.map((h) => (h ? String(h) : "")),
-    saved: r.hours.reduce<number>((s, h) => s + (h ?? 0), 0),
-  };
-}
-
-const num = (v: string) => Number(v) || 0;
-const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
+import { useTaskTitle } from "@/components/task/task-common";
+import {
+  SheetGrid,
+  applyBlock,
+  fmt,
+  gridToTsv,
+  num,
+  parseGrid,
+  rowKey,
+  toDraft,
+  type Draft,
+} from "@/components/timesheet/sheet-grid";
 
 export default function TimesheetPage() {
   const t = useTranslations("timesheet");
   const tc = useTranslations("common");
-  const locale = useLocale();
   const [week, setWeek] = useState(() => mondayISO(todayISO()));
   const [userId, setUserId] = useState("");
   const { data: people } = useApi<UserBrief[]>("/timesheet/people");
@@ -79,8 +67,7 @@ export default function TimesheetPage() {
 
   const editable = !!sheet?.can_edit;
   const days = sheet?.days ?? Array.from({ length: 7 }, (_, i) => addDaysISO(week, i));
-  const dayTotals = days.map((_, i) => rows.reduce((s, r) => s + num(r.hours[i]), 0));
-  const weekTotal = dayTotals.reduce((a, b) => a + b, 0);
+  const weekTotal = rows.reduce((s, r) => s + r.hours.reduce((a, h) => a + num(h), 0), 0);
   const standard = sheet?.standard_hours ?? 40;
   const today = todayISO();
 
@@ -88,27 +75,25 @@ export default function TimesheetPage() {
     setRows(next);
     setDirty(true);
   };
-  const setCell = (r: number, d: number, v: string) =>
-    update(rows.map((row, i) => (i === r ? { ...row, hours: row.hours.map((h, j) => (j === d ? v : h)) } : row)));
+  const fileInput = useRef<HTMLInputElement>(null);
 
-  /** Paste a block copied from Excel or a sheet (tab and newline separated). */
-  function paste(e: React.ClipboardEvent<HTMLInputElement>, r: number, d: number) {
-    const text = e.clipboardData.getData("text/plain");
-    if (!/[\t\n]/.test(text.trim())) return;
-    e.preventDefault();
-    const lines = text.replace(/\r/g, "").replace(/\n$/, "").split("\n");
-    const next = rows.map((row) => ({ ...row, hours: [...row.hours] }));
-    lines.forEach((line, i) => {
-      const row = next[r + i];
-      if (!row) return;
-      line.split("\t").forEach((cell, j) => {
-        if (d + j > 6) return;
-        const v = cell.trim().replace(/h$/i, "");
-        row.hours[d + j] = v === "" || Number.isNaN(Number(v)) ? "" : String(Number(v));
-      });
-    });
-    update(next);
-    if (lines.length > rows.length - r) toast.warning(t("pasteTooMany"));
+  async function copyTable() {
+    try {
+      await navigator.clipboard.writeText(gridToTsv(rows, days, { project: t("project"), task: t("task"), total: t("total") }));
+      toast.success(t("copied"));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
+  /** Reads a CSV or TSV file laid out like the grid: lines are matched to rows by task or work name. */
+  async function importFile(file: File) {
+    const before = rows;
+    const block = parseGrid(await file.text());
+    const result = applyBlock(rows, block, { r: 0, d: 0 });
+    update(result.rows);
+    toast.success(t("imported", { name: file.name }), { action: { label: t("undo"), onClick: () => update(before) } });
+    if (result.unmatched.length) toast.warning(t("unmatched", { names: result.unmatched.join("、") }));
   }
 
   function go(to: string) {
@@ -178,9 +163,6 @@ export default function TimesheetPage() {
     }
   }
 
-  const weekday = (iso: string) =>
-    new Date(`${iso}T00:00:00`).toLocaleDateString(locale, { weekday: "short" });
-  const isWeekend = (i: number) => i >= 5;
 
   return (
     <>
@@ -222,8 +204,27 @@ export default function TimesheetPage() {
           </span>
         )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          {rows.length > 0 && (
+            <Button variant="outline" size="sm" onClick={copyTable}>
+              <ClipboardCopyIcon /> {t("copyTable")}
+            </Button>
+          )}
           {editable && (
             <>
+              <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
+                <FileUpIcon /> {t("importFile")}
+              </Button>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) importFile(f);
+                  e.target.value = "";
+                }}
+              />
               <Button variant="outline" size="sm" onClick={copyLastWeek}>
                 <CopyIcon /> {t("copyLastWeek")}
               </Button>
@@ -235,105 +236,10 @@ export default function TimesheetPage() {
         </div>
       </div>
       <ErrorText>{error}</ErrorText>
-      {sheet && (
-        <div className="overflow-x-auto rounded-lg border">
-          <Table className="min-w-[860px]">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="sticky left-0 z-10 min-w-44 bg-background sm:min-w-56">{t("work")}</TableHead>
-                {days.map((d, i) => (
-                  <TableHead
-                    key={d}
-                    className={cn(
-                      "w-16 text-center",
-                      isWeekend(i) && "text-muted-foreground/70",
-                      d === today && "text-primary",
-                    )}
-                  >
-                    <div className="text-[11px] font-normal">{weekday(d)}</div>
-                    <div className="tabular-nums">{d.slice(5).replace("-", "/").replace(/^0/, "")}</div>
-                  </TableHead>
-                ))}
-                <TableHead className="w-16 text-right">{t("total")}</TableHead>
-                <TableHead className="w-24 text-right">{t("remaining")}</TableHead>
-                {editable && <TableHead className="w-10" />}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={11} className="py-8 text-center text-sm text-muted-foreground">
-                    {editable ? t("emptyEditable") : t("empty")}
-                  </TableCell>
-                </TableRow>
-              )}
-              {rows.map((r, ri) => {
-                const total = r.hours.reduce((s, h) => s + num(h), 0);
-                const actual = (r.actual_hours ?? 0) - r.saved + total;
-                const remaining = r.estimate_hours != null ? r.estimate_hours - actual : null;
-                return (
-                  <TableRow key={r.key}>
-                    <TableCell className="sticky left-0 z-10 max-w-56 bg-background py-1.5">
-                      <RowLabel row={r} />
-                    </TableCell>
-                    {r.hours.map((h, di) => (
-                      <TableCell key={di} className={cn("p-1", isWeekend(di) && "bg-muted/40")}>
-                        {editable ? (
-                          <Input
-                            inputMode="decimal"
-                            aria-label={`${r.task_title ?? r.project_name ?? r.label} ${days[di]}`}
-                            className="h-8 px-1 text-center tabular-nums"
-                            value={h}
-                            onChange={(e) => setCell(ri, di, e.target.value.replace(/[^\d.]/g, ""))}
-                            onPaste={(e) => paste(e, ri, di)}
-                          />
-                        ) : (
-                          <div className="text-center tabular-nums">{h || ""}</div>
-                        )}
-                      </TableCell>
-                    ))}
-                    <TableCell className="text-right font-medium tabular-nums">{total ? fmt(total) : ""}</TableCell>
-                    <TableCell
-                      className={cn("text-right text-xs tabular-nums", remaining != null && remaining < 0 && "text-destructive")}
-                      title={r.estimate_hours != null ? t("estimateOf", { hours: r.estimate_hours }) : undefined}
-                    >
-                      {remaining != null ? t("hours", { hours: fmt(remaining) }) : "—"}
-                    </TableCell>
-                    {editable && (
-                      <TableCell className="p-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={tc("delete")}
-                          onClick={() => update(rows.filter((_, i) => i !== ri))}
-                        >
-                          <Trash2Icon />
-                        </Button>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-            <TableFooter>
-              <TableRow>
-                <TableCell className="sticky left-0 z-10 bg-muted font-medium">{t("dayTotal")}</TableCell>
-                {dayTotals.map((v, i) => (
-                  <TableCell key={i} className={cn("text-center tabular-nums", v > 24 && "text-destructive")}>
-                    {v ? fmt(v) : ""}
-                  </TableCell>
-                ))}
-                <TableCell className="text-right font-semibold tabular-nums">{fmt(weekTotal)}</TableCell>
-                <TableCell colSpan={editable ? 2 : 1} />
-              </TableRow>
-            </TableFooter>
-          </Table>
-        </div>
-      )}
+      {sheet && <SheetGrid rows={rows} days={days} today={today} editable={editable} onChange={update} />}
       {sheet && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <WeekGauge total={weekTotal} standard={standard} />
-          {editable && <p className="text-xs text-muted-foreground">{t("pasteHint")}</p>}
           {editable && (
             <div className="ml-auto flex gap-2">
               <Button variant="outline" disabled={!dirty || busy} onClick={save}>
@@ -364,36 +270,6 @@ export default function TimesheetPage() {
         />
       )}
     </>
-  );
-}
-
-function RowLabel({ row }: { row: Draft }) {
-  const t = useTranslations("timesheet");
-  if (!row.project_id) {
-    return (
-      <div>
-        <div className="text-sm">{row.label}</div>
-        <div className="text-xs text-muted-foreground">{t("outsideProjects")}</div>
-      </div>
-    );
-  }
-  return (
-    <div className="min-w-0">
-      <div className="flex items-center gap-1.5 text-sm">
-        {row.task_kind && <TaskKindBadge kind={row.task_kind} />}
-        <span className="truncate">
-          {row.task_title ? (
-            <>
-              <span className="text-muted-foreground tabular-nums">#{row.task_number} </span>
-              {row.task_title}
-            </>
-          ) : (
-            t("noTask")
-          )}
-        </span>
-      </div>
-      <div className="truncate text-xs text-muted-foreground">{row.project_name}</div>
-    </div>
   );
 }
 
