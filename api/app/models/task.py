@@ -76,7 +76,9 @@ class Task(SQLModel, table=True):
     subject_ecosystem: str | None = Field(default=None, max_length=30)
     subject_name: str | None = Field(default=None, max_length=300)
     auto_created: bool = Field(default=False)
-    # The GitHub issue / GitLab issue this task is kept in step with.
+    # The repository of the task's GitHub / GitLab issue. Set before the issue
+    # exists when someone picks where it should go; otherwise chosen
+    # automatically when the issue is opened (see repo.sync.issue_link).
     repo_link_id: UUID | None = Field(
         default=None, foreign_key="repo_links.id", index=True, ondelete="SET NULL"
     )
@@ -112,9 +114,21 @@ class Sprint(SQLModel, table=True):
     # Points planned for the sprint, frozen when it closes (unfinished tasks
     # then go back to the backlog).
     committed_points: float | None = Field(default=None)
-    # The milestone this sprint is kept in step with.
-    repo_link_id: UUID | None = Field(
-        default=None, foreign_key="repo_links.id", index=True, ondelete="SET NULL"
-    )
-    milestone_number: int | None = Field(default=None)
     created_at: datetime = created_at_field()
+
+
+class SprintMilestone(SQLModel, table=True):
+    """The milestone a sprint is kept in step with, in one linked repository.
+    A project with several repositories gets one milestone per repository
+    that holds an issue of the sprint (and the first one that syncs issues)."""
+
+    __tablename__ = "sprint_milestones"
+    __table_args__ = (
+        UniqueConstraint("sprint_id", "repo_link_id"),
+        UniqueConstraint("repo_link_id", "milestone_number"),
+    )
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    sprint_id: UUID = Field(foreign_key="sprints.id", index=True, ondelete="CASCADE")
+    repo_link_id: UUID = Field(foreign_key="repo_links.id", index=True, ondelete="CASCADE")
+    milestone_number: int

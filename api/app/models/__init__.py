@@ -11,7 +11,7 @@ from app.models.package import Package, VulnMatch, VulnMatchEvent
 from app.models.project import Project, ProjectMember, ProjectWebhook
 from app.models.repo import RepoLink
 from app.models.report import ReportDelivery
-from app.models.task import Sprint, Task
+from app.models.task import Sprint, SprintMilestone, Task
 from app.models.token import ApiToken, PersonalToken
 from app.models.user import User
 from app.models.work import Activity, Invoice, TimeEntry, TimesheetWeek
@@ -41,6 +41,7 @@ __all__ = [
     "RepoLink",
     "ReportDelivery",
     "Sprint",
+    "SprintMilestone",
     "Task",
     "Activity",
     "Invoice",

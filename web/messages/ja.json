@@ -688,6 +688,8 @@
     "backlog": "バックログ",
     "points": "ポイント",
     "estimateHours": "見積（時間）",
+    "repository": "Issueを作るリポジトリ",
+    "repositoryAuto": "自動（脆弱性はパッケージの取り込み元、それ以外は最初のリポジトリ）",
     "description": "説明",
     "confirmDelete": "「{title}」を削除しますか？",
     "empty": "タスクはまだありません",
