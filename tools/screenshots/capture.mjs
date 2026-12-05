@@ -52,6 +52,13 @@ async function tab(text, name, options) {
   await shot(name, options);
 }
 
+/** A section of the project's Settings tab (members, repositories, webhooks, CI). */
+async function section(text, name, options) {
+  await page.getByRole("tab").filter({ hasText: label(messages.project.tabs.settings) }).first().click();
+  await page.getByRole("navigation", { name: messages.project.tabs.settings }).getByRole("button", { name: text }).click();
+  await shot(name, options);
+}
+
 async function login(email, password) {
   await open("/login/");
   await page.fill("#email", email);
@@ -91,7 +98,7 @@ const idOf = (key) => {
 const tabs = messages.project.tabs;
 
 await open(`/projects/detail/?id=${idOf("portal")}`);
-await shot("project-overview");
+await shot("project-overview", { fullPage: true });
 await tab(tabs.tasks, "project-gantt");
 await tab(tabs.security, "project-security");
 await tab(tabs.estimates, "project-estimates", { fullPage: true });
@@ -99,10 +106,11 @@ await tab(tabs.actuals, "project-actuals", { fullPage: true });
 await tab(tabs.vulns, "project-vulns");
 await tab(tabs.eol, "project-eol");
 await tab(tabs.packages, "project-packages");
-await tab(tabs.members, "project-members");
-await tab(tabs.repos, "project-repos");
-await tab(tabs.webhooks, "project-webhooks");
-await tab(tabs.tokens, "project-tokens");
+const sections = messages.project.settingsNav;
+await section(sections.members, "project-members");
+await section(sections.repos, "project-repos");
+await section(sections.webhooks, "project-webhooks");
+await section(sections.tokens, "project-tokens");
 
 await open(`/projects/detail/?id=${idOf("mobile")}`);
 await tab(tabs.tasks, "project-board", { fullPage: true });

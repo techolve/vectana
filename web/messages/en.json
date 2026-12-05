@@ -180,7 +180,9 @@
     "myOverdue": "{count} overdue",
     "tasksMine": "Mine",
     "tasksTeam": "Team",
-    "tasksUnassigned": "Unassigned"
+    "tasksUnassigned": "Unassigned",
+    "assign": "Assign →",
+    "seeAll": "See all →"
   },
   "matches": {
     "severity": "Severity",
@@ -276,7 +278,14 @@
       "actuals": "Estimate vs actual",
       "repos": "Repositories"
     },
-    "noMatches": "No vulnerabilities found"
+    "noMatches": "No vulnerabilities found",
+    "settingsNav": {
+      "basic": "General",
+      "members": "Members",
+      "repos": "GitHub & GitLab",
+      "webhooks": "Notifications (Webhook)",
+      "tokens": "CI"
+    }
   },
   "packages": {
     "manual": "Add manually",
@@ -835,7 +844,7 @@
   },
   "timesheet": {
     "title": "Timesheet",
-    "description": "Enter hours per task, a week at a time. You can paste from Excel.",
+    "description": "Enter the hours spent on each task per day. Select, copy and paste ranges as in Excel or Google Sheets.",
     "prevWeek": "Previous week",
     "nextWeek": "Next week",
     "thisWeek": "This week",
@@ -851,7 +860,6 @@
     "estimateOf": "Estimate {hours} h",
     "hours": "{hours}h",
     "dayTotal": "Day total",
-    "pasteHint": "Select a cell and paste a range from Excel or a spreadsheet to fill several at once.",
     "pasteTooMany": "Lines beyond the last row were not pasted. Add rows first.",
     "discard": "You have unsaved hours. Discard them and move?",
     "submit": "Submit week",
@@ -869,7 +877,24 @@
     "taskHint": "Pick a task to compare with its estimate.",
     "label": "Work",
     "labelPlaceholder": "e.g. internal meeting, training",
-    "alreadyListed": "That row is already there"
+    "alreadyListed": "That row is already there",
+    "kind": "Type",
+    "rowNo": "Row",
+    "cellPosition": "Row {row} ・ {day}",
+    "value": "Value",
+    "copyTable": "Copy table",
+    "copied": "Copied the table. Paste it into Excel or a sheet.",
+    "importFile": "Import CSV/TSV",
+    "imported": "Imported {name}",
+    "pasted": "Pasted {rows} × {cols} cells",
+    "undo": "Undo",
+    "unmatched": "Skipped lines with no matching task: {names}. Add the rows first.",
+    "hintPaste": "Paste a range from Excel or a sheet (include the task name column to match by name)",
+    "hintCopy": "Copy the selected range",
+    "hintSelect": "Select a range (or drag)",
+    "hintMove": "Next cell down",
+    "hintFill": "Drag the corner square to repeat values",
+    "hintDelete": "Clear the selected range"
   },
   "activity": {
     "add": "Add a deal note",
@@ -1047,5 +1072,35 @@
     "revokeNote": "You can revoke it any time under Settings → Personal tokens.",
     "invalid": "This authorization request is not valid. Start again from the app you are connecting.",
     "unknownClient": "Unknown client"
+  },
+  "overviewCards": {
+    "estimates": "Estimates",
+    "estimatesHint": "Additional work and maintenance renewals are added as estimates of this project",
+    "openEstimates": "Open estimates",
+    "estimate": "Estimate",
+    "kind": "Kind",
+    "amount": "Amount",
+    "effort": "Effort",
+    "status": "Status",
+    "date": "Date",
+    "days": "{days} days",
+    "invoices": "Billing schedule",
+    "invoicesHint": "Planned invoices from won estimates. Invoices are issued in your accounting software; accounting records them here.",
+    "editSchedule": "Edit in Estimates →",
+    "noInvoices": "No invoices planned yet. Create them from a won estimate.",
+    "invoice": "Item",
+    "plannedOn": "Planned",
+    "amountExTax": "Amount (excl. tax)",
+    "actuals": "Estimate vs actual by phase",
+    "actualsHint": "Orange phases ran over the estimate",
+    "details": "Details →",
+    "actualOfEstimate": "{actual} / {estimate} days",
+    "total": "Total",
+    "security": "Security",
+    "securityOpen": "open",
+    "members": "Members",
+    "manage": "Manage →",
+    "noMembers": "No members",
+    "activity": "Recent deal notes"
   }
 }

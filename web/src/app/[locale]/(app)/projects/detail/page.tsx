@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
 import { useRouter } from "@/i18n/navigation";
-import { api, type Company, type Department, type Match, type Project } from "@/lib/api";
+import { api, SALES_STATUSES, type Company, type Department, type Match, type Project } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useMe, usePageCrumb } from "@/components/app-shell";
 import { ProjectStatusBadge } from "@/components/sales/status";
@@ -29,6 +29,7 @@ import { WebhooksPanel } from "@/components/project/webhooks-panel";
 import { TokensPanel } from "@/components/project/tokens-panel";
 import { ReposPanel } from "@/components/project/repos-panel";
 import { SettingsPanel } from "@/components/project/settings-panel";
+import { cn } from "@/lib/utils";
 
 type Tab =
   | "overview"
@@ -37,7 +38,8 @@ type Tab =
   | "activity"
   | "estimates"
   | "actuals"
-  | "vulns" | "eol" | "packages" | "members" | "repos" | "webhooks" | "tokens" | "settings";
+  | "vulns" | "eol" | "packages" | "settings";
+type SettingsSection = "basic" | "members" | "repos" | "webhooks" | "tokens";
 
 function ProjectDetail() {
   const t = useTranslations();
@@ -45,6 +47,7 @@ function ProjectDetail() {
   const router = useRouter();
   const me = useMe();
   const [tab, setTab] = useState<Tab>("overview");
+  const [section, setSection] = useState<SettingsSection | null>(null);
   const { data: project, error, reload } = useApi<Project>(id ? `/projects/${id}` : null);
   const { data: matches, reload: reloadMatches } = useApi<Match[]>(id ? `/vulnerabilities?project_id=${id}&status=` : null);
   const { data: companies } = useApi<Company[]>("/companies");
@@ -73,30 +76,29 @@ function ProjectDetail() {
     }
   }
 
-  const tabs: { value: Tab; label: React.ReactNode }[] = [
-    { value: "overview", label: t("project.tabs.overview") },
+  const pre = !me.is_partner && project.status !== null && SALES_STATUSES.includes(project.status);
+  const salesTabs: { value: Tab; label: React.ReactNode }[] = me.is_partner
+    ? []
+    : [
+        { value: "activity", label: t("project.tabs.activity") },
+        { value: "estimates", label: t("project.tabs.estimates", { count: project.estimate_count ?? 0 }) },
+      ];
+  const deliveryTabs: { value: Tab; label: React.ReactNode }[] = [
     { value: "tasks", label: t("project.tabs.tasks") },
     { value: "security", label: t("project.tabs.security", { count: project.open_security_tasks || "" }) },
-    ...(me.is_partner
-      ? []
-      : [
-          { value: "activity" as const, label: t("project.tabs.activity") },
-          { value: "estimates" as const, label: t("project.tabs.estimates", { count: project.estimate_count ?? 0 }) },
-          { value: "actuals" as const, label: t("project.tabs.actuals") },
-        ]),
     { value: "vulns", label: t("project.tabs.vulns") },
     { value: "eol", label: t("project.tabs.eol") },
     { value: "packages", label: t("project.tabs.packages", { count: project.package_count }) },
-    { value: "members", label: t("project.tabs.members") },
-    ...(canManage
-      ? [
-          { value: "repos" as const, label: t("project.tabs.repos") },
-          { value: "webhooks" as const, label: t("project.tabs.webhooks") },
-          { value: "tokens" as const, label: t("project.tabs.tokens") },
-          { value: "settings" as const, label: t("project.tabs.settings") },
-        ]
-      : []),
   ];
+  // Before the order the sales tabs come first; afterwards the delivery tabs do.
+  const tabs: { value: Tab; label: React.ReactNode }[] = [
+    { value: "overview", label: t("project.tabs.overview") },
+    ...(pre ? [...salesTabs, ...deliveryTabs] : [...deliveryTabs, ...salesTabs]),
+    ...(me.is_partner ? [] : [{ value: "actuals" as const, label: t("project.tabs.actuals") }]),
+    { value: "settings", label: t("project.tabs.settings") },
+  ];
+  const sections: SettingsSection[] = canManage ? ["basic", "members", "repos", "webhooks", "tokens"] : ["members"];
+  const current = section && sections.includes(section) ? section : sections[0];
 
   return (
     <>
@@ -130,7 +132,17 @@ function ProjectDetail() {
         <StatusStepper project={project} />
       </div>
       <PageTabs tabs={tabs} value={tab} onChange={setTab} />
-      {tab === "overview" && <OverviewPanel project={project} canManage={canManage} onSaved={reload} />}
+      {tab === "overview" && (
+        <OverviewPanel
+          project={project}
+          canManage={canManage}
+          onSaved={reload}
+          openTab={(to) => {
+            setSection(null);
+            setTab(to);
+          }}
+        />
+      )}
       {tab === "tasks" && <TasksPanel project={project} canWrite={canWrite} />}
       {tab === "security" && (
         <SecurityPanel project={project} canWrite={canWrite} canManage={canManage} onChanged={refreshAll} />
@@ -143,17 +155,41 @@ function ProjectDetail() {
       )}
       {tab === "eol" && <EolPanel projectId={project.id} canWrite={canWrite} onChanged={reload} />}
       {tab === "packages" && <PackagesPanel projectId={project.id} canWrite={canWrite} onChanged={refreshAll} />}
-      {tab === "members" && companies && <MembersPanel projectId={project.id} canManage={canManage} companies={companies} />}
-      {tab === "repos" && canManage && <ReposPanel projectId={project.id} canManage={canManage} />}
-      {tab === "webhooks" && canManage && <WebhooksPanel projectId={project.id} />}
-      {tab === "tokens" && canManage && <TokensPanel projectId={project.id} />}
-      {tab === "settings" && canManage && departments && (
-        <SettingsPanel
-          project={project}
-          departments={departments}
-          onSaved={reload}
-          onDeleted={() => router.replace("/projects/")}
-        />
+      {tab === "settings" && (
+        <div className="flex flex-col gap-6 md:flex-row md:items-start">
+          <nav aria-label={t("project.tabs.settings")} className="flex gap-1 overflow-x-auto md:w-52 md:flex-none md:flex-col">
+            {sections.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-current={s === current ? "page" : undefined}
+                onClick={() => setSection(s)}
+                className={cn(
+                  "rounded-md px-3 py-2 text-left text-sm whitespace-nowrap hover:bg-muted",
+                  s === current ? "bg-muted font-medium text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {t(`project.settingsNav.${s}`)}
+              </button>
+            ))}
+          </nav>
+          <div className="min-w-0 flex-1">
+            {current === "basic" && departments && (
+              <SettingsPanel
+                project={project}
+                departments={departments}
+                onSaved={reload}
+                onDeleted={() => router.replace("/projects/")}
+              />
+            )}
+            {current === "members" && companies && (
+              <MembersPanel projectId={project.id} canManage={canManage} companies={companies} />
+            )}
+            {current === "repos" && <ReposPanel projectId={project.id} canManage={canManage} />}
+            {current === "webhooks" && <WebhooksPanel projectId={project.id} />}
+            {current === "tokens" && <TokensPanel projectId={project.id} />}
+          </div>
+        </div>
       )}
     </>
   );
