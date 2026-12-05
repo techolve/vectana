@@ -24,6 +24,12 @@ const taskFields = {
   sprint_id: id("Sprint").nullable().optional().describe("null = backlog"),
   points: z.number().min(0).nullable().optional().describe("Story points (scrum)"),
   estimate_hours: z.number().min(0).nullable().optional(),
+  repo_link_id: id("Repository link (from list_repo_links)")
+    .nullable()
+    .optional()
+    .describe(
+      "Repository to open the task's issue in, when the project links several. null = automatic (security: the repository the package came from; others: the first). Fixed once the issue exists.",
+    ),
 };
 
 export const taskTools = [

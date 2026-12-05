@@ -582,6 +582,7 @@ export type Task = {
   status: TaskStatus;
   priority: TaskPriority | null;
   assignee: UserBrief | null;
+  repo_link_id: string | null; // repository of the issue (or picked for it)
   issue_number: number | null; // linked GitHub / GitLab issue
   issue_url: string | null;
   start_date: string | null;
