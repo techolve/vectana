@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-05
+
+### Added
+
+- Projects that link several repositories open each issue in the right one: security tasks go to the repository whose lockfile lists the package, and other tasks can pick a repository (`repo_link_id`, also in the MCP `create_task` / `update_task`) (#21)
+- Sprints keep one milestone per linked repository (#21)
+- ⌘K / Ctrl+K search for projects, pages and vulnerabilities (#23)
+- Pinned projects in the sidebar (#23)
+
+### Changed
+
+- Dashboard, project overview and timesheet follow the new screen design (#20)
+- Sidebar grouped into work, security and sales/accounting; vulnerabilities, EOL and per-organization views share one page (#23)
+- Project screen has 5 tabs instead of 14, and stage changes are tidied up (#23)
+- GitHub Releases are created from the CHANGELOG on version tags (#18)
+
+### Security
+
+- Update cross-spawn to 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh; Windows only) (#22)
+
 ## [1.3.1] - 2026-11-22
 
 ### Fixed
@@ -120,6 +140,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add Date and Message-ID headers
 
+[1.4.0]: https://github.com/techolve/vectana/compare/v1.3.1..v1.4.0
 [1.3.1]: https://github.com/techolve/vectana/compare/v1.3.0..v1.3.1
 [1.3.0]: https://github.com/techolve/vectana/compare/v1.2.0..v1.3.0
 [1.2.0]: https://github.com/techolve/vectana/compare/v1.1.0..v1.2.0
