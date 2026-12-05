@@ -688,6 +688,8 @@
     "backlog": "Backlog",
     "points": "Points",
     "estimateHours": "Estimate (hours)",
+    "repository": "Issue repository",
+    "repositoryAuto": "Automatic (security: where the package came from; others: the first repository)",
     "description": "Description",
     "confirmDelete": "Delete \"{title}\"?",
     "empty": "No tasks yet",

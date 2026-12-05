@@ -24,6 +24,8 @@ class TaskBody(BaseModel):
     sprint_id: UUID | None = None
     points: float | None = Field(default=None, ge=0)
     estimate_hours: float | None = Field(default=None, ge=0)
+    # Linked repository to open the task's issue in (None = automatic).
+    repo_link_id: UUID | None = None
 
     @field_validator("title")
     @classmethod
@@ -51,6 +53,8 @@ class TaskUpdate(BaseModel):
     points: float | None = Field(default=None, ge=0)
     position: float | None = None
     estimate_hours: float | None = Field(default=None, ge=0)
+    # Only until the issue exists (None = automatic).
+    repo_link_id: UUID | None = None
 
 
 class SecurityOut(BaseModel):
@@ -94,6 +98,8 @@ class TaskOut(BaseModel):
     position: float
     estimate_hours: float | None
     auto_created: bool
+    # The repository of the issue, or picked for it before it exists.
+    repo_link_id: UUID | None
     # The linked GitHub / GitLab issue.
     issue_number: int | None
     issue_url: str | None

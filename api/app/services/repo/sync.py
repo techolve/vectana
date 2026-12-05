@@ -25,7 +25,16 @@ from app.models.base import utcnow
 from app.models.eol import Runtime
 from app.models.package import Package
 from app.models.repo import RepoLink, RepoProvider
-from app.models.task import Sprint, SprintStatus, Task, TaskKind, TaskPriority, TaskStatus
+from app.models.task import (
+    SecuritySubject,
+    Sprint,
+    SprintMilestone,
+    SprintStatus,
+    Task,
+    TaskKind,
+    TaskPriority,
+    TaskStatus,
+)
 from app.models.user import User
 from app.schemas.project import ImportResult
 from app.services import importer
@@ -93,27 +102,96 @@ async def _clear_error(session: AsyncSession, link: RepoLink) -> None:
 # --- Outbound: tasks -> issues ----------------------------------------------------
 
 
+def wants_issue(link: RepoLink, task: Task) -> bool:
+    """Security tasks made automatically follow the link's security_issues
+    switch; every other task follows sync_issues."""
+    return link.security_issues if task.auto_created else link.sync_issues
+
+
+def source_link(source: str, links: list[RepoLink]) -> RepoLink | None:
+    """The link a package / runtime source ("lockfile:git:owner/name/path")
+    was imported from. Sources too long to keep the repository name (hashed)
+    match none."""
+    _, _, rest = source.partition(":")
+    if not rest.startswith("git:"):
+        return None
+    path = rest.removeprefix("git:")
+    matches = [lk for lk in links if path.startswith(f"{lk.repo}/")]
+    # The longest name wins (a GitLab group/project inside another's path).
+    return max(matches, key=lambda lk: len(lk.repo), default=None)
+
+
+async def _subject_link(
+    session: AsyncSession, task: Task, links: list[RepoLink]
+) -> RepoLink | None:
+    """For a security task: the first of ``links`` that the package (or
+    runtime) was imported from."""
+    sources: list[str]
+    if task.subject == SecuritySubject.package:
+        sources = list(
+            (
+                await session.exec(
+                    select(Package.source).where(
+                        Package.project_id == task.project_id,
+                        Package.ecosystem == task.subject_ecosystem,
+                        Package.name == task.subject_name,
+                    )
+                )
+            ).all()
+        )
+    elif task.subject == SecuritySubject.runtime:
+        sources = list(
+            (
+                await session.exec(
+                    select(Runtime.source).where(
+                        Runtime.project_id == task.project_id,
+                        Runtime.product == task.subject_name,
+                    )
+                )
+            ).all()
+        )
+    else:
+        return None
+    found = {lk.id for src in sources if (lk := source_link(src, links)) is not None}
+    return next((lk for lk in links if lk.id in found), None)
+
+
 async def issue_link(session: AsyncSession, task: Task) -> RepoLink | None:
-    """The link the task's issue lives in, or where a new one should go:
-    the project's first link that syncs issues (or, for security tasks made
-    automatically, that opens security issues). Only tasks created after the
-    link get an issue, so linking a repository does not flood it."""
+    """The link the task's issue lives in, or where a new one should go.
+
+    - A task whose repository was picked (``repo_link_id`` without an issue)
+      goes there.
+    - A security task goes to the repository its package or runtime was
+      imported from.
+    - Otherwise, the project's first link (by creation) that wants it.
+
+    Without a pick, only tasks created after the link get an issue, so linking
+    a repository does not flood it."""
     if task.repo_link_id is not None:
-        return await session.get(RepoLink, task.repo_link_id)
+        link = await session.get(RepoLink, task.repo_link_id)
+        if link is None or task.issue_number is not None:
+            return link
+        if task.status == TaskStatus.done or not wants_issue(link, task):
+            return None
+        return link
     if task.status == TaskStatus.done:
         return None
-    links = (
-        await session.exec(
-            select(RepoLink)
-            .where(RepoLink.project_id == task.project_id)
-            .order_by(col(RepoLink.created_at))
-        )
-    ).all()
-    for link in links:
-        wanted = link.security_issues if task.auto_created else link.sync_issues
-        if wanted and _aware(task.created_at) >= _aware(link.created_at):
-            return link
-    return None
+    links = [
+        link
+        for link in (
+            await session.exec(
+                select(RepoLink)
+                .where(RepoLink.project_id == task.project_id)
+                .order_by(col(RepoLink.created_at))
+            )
+        ).all()
+        if wants_issue(link, task) and _aware(task.created_at) >= _aware(link.created_at)
+    ]
+    if not links:
+        return None
+    if task.kind == TaskKind.security and task.subject:
+        return await _subject_link(session, task, links) or links[0]
+    return links[0]
 
 
 async def _locale(session: AsyncSession, link: RepoLink) -> str:
@@ -174,9 +252,11 @@ async def _wanted_milestone(
     sprint = await session.get(Sprint, task.sprint_id)
     if sprint is None:
         return None
-    if sprint.repo_link_id != link.id or sprint.milestone_number is None:
-        await _push_sprint_with(session, client, sprint, link)
-    return sprint.milestone_number
+    mapped = await _milestone_of(session, sprint.id, link.id)
+    if mapped is None:
+        # First issue of the sprint in this repository: give it the milestone too.
+        mapped = await _push_sprint_with(session, client, sprint, link)
+    return mapped.milestone_number
 
 
 def _wanted_labels(task: Task) -> list[str]:
@@ -254,44 +334,70 @@ async def _push_task_with(
 # --- Outbound: sprints -> milestones ----------------------------------------------
 
 
+async def _milestone_of(
+    session: AsyncSession, sprint_id: UUID, link_id: UUID
+) -> SprintMilestone | None:
+    return (
+        await session.exec(
+            select(SprintMilestone).where(
+                SprintMilestone.sprint_id == sprint_id, SprintMilestone.repo_link_id == link_id
+            )
+        )
+    ).first()
+
+
 async def push_sprint(session: AsyncSession, sprint: Sprint) -> None:
-    link: RepoLink | None
-    if sprint.repo_link_id is not None:
-        link = await session.get(RepoLink, sprint.repo_link_id)
-    else:
-        link = (
+    """Update the sprint's milestone in every repository that has one. A sprint
+    with none yet gets one in the project's first link that syncs issues;
+    other repositories get theirs when one of their issues joins the sprint."""
+    links = [
+        link
+        for link in (
+            await session.exec(
+                select(RepoLink)
+                .join(SprintMilestone, col(SprintMilestone.repo_link_id) == col(RepoLink.id))
+                .where(SprintMilestone.sprint_id == sprint.id)
+                .order_by(col(RepoLink.created_at))
+            )
+        ).all()
+    ]
+    if not links:
+        first = (
             await session.exec(
                 select(RepoLink)
                 .where(RepoLink.project_id == sprint.project_id, col(RepoLink.sync_issues))
                 .order_by(col(RepoLink.created_at))
             )
         ).first()
-    if link is None or not link.sync_issues:
-        return
-    try:
-        client = make_client(link)
+        links = [first] if first is not None else []
+    for link in links:
+        if not link.sync_issues:
+            continue
         try:
-            await _push_sprint_with(session, client, sprint, link)
-        finally:
-            await client.aclose()
-        await _clear_error(session, link)
-        await session.commit()
-    except RepoError as exc:
-        await record_error(session, link, exc)
+            client = make_client(link)
+            try:
+                await _push_sprint_with(session, client, sprint, link)
+            finally:
+                await client.aclose()
+            await _clear_error(session, link)
+            await session.commit()
+        except RepoError as exc:
+            await record_error(session, link, exc)
 
 
 async def _push_sprint_with(
     session: AsyncSession, client: RepoClient, sprint: Sprint, link: RepoLink
-) -> None:
+) -> SprintMilestone:
+    mapped = await _milestone_of(session, sprint.id, link.id)
     wanted = Milestone(
-        number=sprint.milestone_number or 0,
+        number=mapped.milestone_number if mapped else 0,
         title=sprint.name,
         state="closed" if sprint.status == SprintStatus.closed else "open",
         due_on=sprint.ends_on,
         description=sprint.goal,
     )
-    if sprint.repo_link_id == link.id and sprint.milestone_number is not None:
-        current = await client.get_milestone(sprint.milestone_number)
+    if mapped is not None:
+        current = await client.get_milestone(mapped.milestone_number)
         if (current.title, current.state, current.due_on, current.description or None) != (
             wanted.title,
             wanted.state,
@@ -299,15 +405,20 @@ async def _push_sprint_with(
             wanted.description or None,
         ):
             await client.update_milestone(wanted)
-        return
-    # Reuse a milestone of the same name rather than making a second one.
+        return mapped
+    # Reuse a milestone of the same name rather than making a second one,
+    # unless it already belongs to another sprint.
     existing = next((m for m in await client.list_milestones() if m.title == sprint.name), None)
+    if existing is not None and await _sprint_for(session, link, existing.number) is not None:
+        existing = None
     if existing is None:
         existing = await client.create_milestone(wanted)
-    sprint.repo_link_id = link.id
-    sprint.milestone_number = existing.number
-    session.add(sprint)
+    mapped = SprintMilestone(
+        sprint_id=sprint.id, repo_link_id=link.id, milestone_number=existing.number
+    )
+    session.add(mapped)
     await session.flush()
+    return mapped
 
 
 # --- Inbound: issues -> tasks ------------------------------------------------------
@@ -316,23 +427,33 @@ async def _push_sprint_with(
 async def _sprint_for(session: AsyncSession, link: RepoLink, number: int) -> Sprint | None:
     return (
         await session.exec(
-            select(Sprint).where(Sprint.repo_link_id == link.id, Sprint.milestone_number == number)
+            select(Sprint)
+            .join(SprintMilestone, col(SprintMilestone.sprint_id) == col(Sprint.id))
+            .where(
+                SprintMilestone.repo_link_id == link.id,
+                SprintMilestone.milestone_number == number,
+            )
         )
     ).first()
 
 
 async def apply_milestone(session: AsyncSession, link: RepoLink, m: Milestone) -> Sprint:
     """Find or make the sprint for a milestone and take its name and due date.
-    Closing a sprint stays a Vectana action (it freezes points and returns
-    unfinished tasks to the backlog), which then closes the milestone."""
+    A milestone of the same name in another linked repository is the same
+    sprint. Closing a sprint stays a Vectana action (it freezes points and
+    returns unfinished tasks to the backlog), which then closes the milestone."""
     sprint = await _sprint_for(session, link, m.number)
+    mapped = sprint is not None
     if sprint is None:
+        in_this_repo = select(SprintMilestone.sprint_id).where(
+            SprintMilestone.repo_link_id == link.id
+        )
         sprint = (
             await session.exec(
                 select(Sprint).where(
                     Sprint.project_id == link.project_id,
                     Sprint.name == m.title[:100],
-                    col(Sprint.milestone_number).is_(None),
+                    col(Sprint.id).not_in(in_this_repo),
                 )
             )
         ).first()
@@ -360,10 +481,13 @@ async def apply_milestone(session: AsyncSession, link: RepoLink, m: Milestone) -
             sprint.name = m.title[:100]
         if m.due_on and m.due_on >= sprint.starts_on:
             sprint.ends_on = m.due_on
-    sprint.repo_link_id = link.id
-    sprint.milestone_number = m.number
     session.add(sprint)
     await session.flush()
+    if not mapped:
+        session.add(
+            SprintMilestone(sprint_id=sprint.id, repo_link_id=link.id, milestone_number=m.number)
+        )
+        await session.flush()
     return sprint
 
 
@@ -476,8 +600,7 @@ async def apply_issue(
             task.sprint_id = sprint.id
             changed = True
     elif task.sprint_id is not None:
-        sprint = await session.get(Sprint, task.sprint_id)
-        if sprint is not None and sprint.repo_link_id == link.id:
+        if await _milestone_of(session, task.sprint_id, link.id) is not None:
             task.sprint_id = None
             changed = True
     if issue.url and task.issue_url != issue.url:

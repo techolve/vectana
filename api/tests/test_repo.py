@@ -18,7 +18,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.package import Package
 from app.models.repo import RepoLink
-from app.models.task import Sprint, Task
+from app.models.task import Sprint, SprintMilestone, Task
 from app.models.user import User
 from app.routers import repo as repo_router
 from app.services.repo import client as repo_client
@@ -38,9 +38,13 @@ LOCK = json.dumps(
 
 
 class FakeGitHub:
-    """Enough of the GitHub REST API for the sync code."""
+    """Enough of the GitHub REST API for the sync code. ``add_repo`` serves
+    another repository from the same fake host."""
 
-    def __init__(self) -> None:
+    def __init__(self, repo: str = "o/r", hub: dict[str, FakeGitHub] | None = None) -> None:
+        self.repo = repo
+        self.hub = hub if hub is not None else {}
+        self.hub[repo] = self
         self.issues: dict[int, dict[str, Any]] = {}
         self.milestones: dict[int, dict[str, Any]] = {}
         self.files: dict[str, bytes] = {"package-lock.json": LOCK}
@@ -49,6 +53,16 @@ class FakeGitHub:
         self.fail_hooks = False
         self.token_ok = True
 
+    def add_repo(self, repo: str) -> FakeGitHub:
+        return FakeGitHub(repo, self.hub)
+
+    def route(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        for name, fake in self.hub.items():
+            if path == f"/repos/{name}" or path.startswith(f"/repos/{name}/"):
+                return fake.handle(request)
+        return httpx.Response(404, json={"message": f"no repo {path}"})
+
     def _issue(self, n: int, body: dict[str, Any]) -> dict[str, Any]:
         ms = body.get("milestone")
         return {
@@ -56,14 +70,14 @@ class FakeGitHub:
             "title": body.get("title", ""),
             "body": body.get("body"),
             "state": body.get("state", "open"),
-            "html_url": f"https://github.com/o/r/issues/{n}",
+            "html_url": f"https://github.com/{self.repo}/issues/{n}",
             "labels": [{"name": lb} for lb in body.get("labels", [])],
             "assignees": [{"login": a} for a in body.get("assignees", [])],
             "milestone": self.milestones.get(ms) if ms else None,
         }
 
     def handle(self, request: httpx.Request) -> httpx.Response:
-        path = request.url.path
+        path = request.url.path.replace(f"/repos/{self.repo}", "/repos/o/r", 1)
         method = request.method
         self.calls.append((method, path))
         if not self.token_ok:
@@ -128,7 +142,7 @@ class FakeGitHub:
 @pytest.fixture
 def gh(session: AsyncSession) -> Iterator[FakeGitHub]:
     fake = FakeGitHub()
-    repo_client.transport = httpx.MockTransport(fake.handle)
+    repo_client.transport = httpx.MockTransport(fake.route)
 
     @asynccontextmanager
     async def same_session() -> AsyncIterator[AsyncSession]:
@@ -161,6 +175,18 @@ async def link_repo(client: AsyncClient, org: Org, project: str, **extra: Any) -
     )
     assert r.status_code == 201, r.text
     return r.json()  # type: ignore[no-any-return]
+
+
+async def milestone(session: AsyncSession, sprint_id: UUID, link: dict[str, Any]) -> int | None:
+    row = (
+        await session.exec(
+            select(SprintMilestone).where(
+                SprintMilestone.sprint_id == sprint_id,
+                SprintMilestone.repo_link_id == UUID(link["id"]),
+            )
+        )
+    ).first()
+    return row.milestone_number if row else None
 
 
 def signed(link: dict[str, Any], event: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -237,7 +263,7 @@ async def test_task_changes_reach_the_issue(
     org.member.github_login = "Member-GH"
     session.add(org.member)
     await session.commit()
-    await link_repo(client, org, project)
+    link = await link_repo(client, org, project)
     h = auth(org.member)
     r = await client.post(
         f"/api/projects/{project}/tasks",
@@ -275,13 +301,13 @@ async def test_task_changes_reach_the_issue(
         headers=auth(org.group_admin),
     )
     assert r.status_code == 201, r.text
-    sprint = await session.get(Sprint, UUID(r.json()["id"]))
-    assert sprint is not None and sprint.milestone_number is not None
-    assert gh.milestones[sprint.milestone_number]["title"] == "Sprint 1"
+    sprint_id = UUID(r.json()["id"])
+    number = await milestone(session, sprint_id, link)
+    assert number is not None and gh.milestones[number]["title"] == "Sprint 1"
     r = await client.patch(
-        f"/api/tasks/{task['id']}", json={"sprint_id": str(sprint.id)}, headers=h
+        f"/api/tasks/{task['id']}", json={"sprint_id": str(sprint_id)}, headers=h
     )
-    assert gh.issues[task["issue_number"]]["milestone"]["number"] == sprint.milestone_number
+    assert gh.issues[task["issue_number"]]["milestone"]["number"] == number
 
 
 async def test_tasks_made_before_link_get_no_issue(
@@ -331,7 +357,8 @@ async def test_issue_webhook(
     assert (task.title, task.kind, task.priority) == ("検索が遅い", "other", "low")
     assert task.assignee_id == org.member.id
     sprint = await session.get(Sprint, task.sprint_id)
-    assert sprint is not None and sprint.name == "v1.0" and sprint.milestone_number == 50
+    assert sprint is not None and sprint.name == "v1.0"
+    assert await milestone(session, sprint.id, link) == 50
 
     # Closing the issue completes the task; an unknown assignee leaves it alone.
     issue |= {"state": "closed", "assignees": [{"login": "stranger"}], "title": "検索を速く"}
@@ -499,3 +526,165 @@ async def test_account_names(client: AsyncClient, org: Org, session: AsyncSessio
     assert r.status_code == 409
     user = await session.get(User, org.head.id)
     assert user is not None and user.github_login is None
+
+
+LOCK2 = json.dumps(
+    {
+        "name": "api",
+        "lockfileVersion": 3,
+        "packages": {"": {"name": "api"}, "node_modules/express": {"version": "4.0.0"}},
+    }
+).encode()
+
+
+def test_source_link_matches_the_repository() -> None:
+    from app.services.repo.sync import source_link
+
+    a = RepoLink(
+        project_id=UUID(int=1),
+        provider="gitlab",
+        base_url="x",
+        repo="g/p",
+        token_encrypted="",
+        webhook_secret="",
+    )
+    b = RepoLink(
+        project_id=UUID(int=1),
+        provider="gitlab",
+        base_url="x",
+        repo="g/p/sub",
+        token_encrypted="",
+        webhook_secret="",
+    )
+    assert source_link("lockfile:git:g/p/package-lock.json", [a, b]) is a
+    assert source_link("file:git:g/p/sub/mise.toml", [a, b]) is b
+    assert source_link("lockfile:git:g/pp/package-lock.json", [a, b]) is None
+    assert source_link("lockfile:package-lock.json", [a, b]) is None
+    assert source_link("manual", [a, b]) is None
+
+
+async def test_security_issue_goes_to_the_source_repository(
+    client: AsyncClient, org: Org, project: str, gh: FakeGitHub, session: AsyncSession
+) -> None:
+    from app.services import tasks as security_tasks
+
+    r2 = gh.add_repo("o/r2")
+    r2.files = {"package-lock.json": LOCK2}
+    await link_repo(client, org, project)
+    await link_repo(client, org, project, repo="o/r2")
+    await add_vuln(session, project, "express", "GHSA-2", "CRITICAL", "4.0.0", "4.0.1")
+    await add_vuln(session, project, "lodash", "GHSA-1", "CRITICAL", "4.17.20", "4.17.21")
+    # Entered by hand: no repository to follow, so the first link.
+    await add_vuln(session, project, "left-pad", "GHSA-3", "CRITICAL", "1.0.0", "1.0.1")
+    await security_tasks.sync(session, [UUID(project)])
+    tasks = {
+        t.subject_name: t
+        for t in (await session.exec(select(Task).where(Task.kind == "security"))).all()
+    }
+    titles = lambda fake: sorted(i["title"] for i in fake.issues.values())  # noqa: E731
+    assert titles(r2) == ["express を 4.0.1 に更新"]
+    assert titles(gh) == ["left-pad を 1.0.1 に更新", "lodash を 4.17.21 に更新"]
+    assert tasks["express"].issue_url and "/o/r2/" in tasks["express"].issue_url
+
+
+async def test_pick_the_repository_of_a_task(
+    client: AsyncClient, org: Org, project: str, gh: FakeGitHub, session: AsyncSession
+) -> None:
+    r2 = gh.add_repo("o/r2")
+    r2.files = {}
+    h = auth(org.member)
+    r = await client.post(f"/api/projects/{project}/tasks", json={"title": "前から"}, headers=h)
+    old = r.json()
+    await link_repo(client, org, project)
+    second = await link_repo(client, org, project, repo="o/r2")
+
+    # Without a pick: the first link. With one: that repository.
+    r = await client.post(f"/api/projects/{project}/tasks", json={"title": "自動"}, headers=h)
+    assert r.json()["issue_url"].startswith("https://github.com/o/r/")
+    r = await client.post(
+        f"/api/projects/{project}/tasks",
+        json={"title": "API側", "repo_link_id": second["id"]},
+        headers=h,
+    )
+    assert r.status_code == 201, r.text
+    picked = r.json()
+    assert picked["repo_link_id"] == second["id"]
+    assert r2.issues[picked["issue_number"]]["title"] == "API側"
+
+    # The issue exists: the repository is fixed.
+    first_id = (await client.get(f"/api/projects/{project}/repo-links", headers=h)).json()[0]["id"]
+    r = await client.patch(f"/api/tasks/{picked['id']}", json={"repo_link_id": first_id}, headers=h)
+    assert r.status_code == 409
+
+    # A task made before linking gets its issue once someone picks a repository.
+    r = await client.patch(
+        f"/api/tasks/{old['id']}", json={"repo_link_id": second["id"]}, headers=h
+    )
+    assert r.status_code == 200 and r.json()["issue_url"].startswith("https://github.com/o/r2/")
+
+    # Another project's link is refused.
+    other = await make_project(client, org.group_admin, "other", org.dev1.id)
+    r = await client.post(
+        f"/api/projects/{other['id']}/tasks",
+        json={"title": "x", "repo_link_id": second["id"]},
+        headers=auth(org.group_admin),
+    )
+    assert r.status_code == 422
+
+
+async def test_sprint_milestone_in_each_repository(
+    client: AsyncClient, org: Org, project: str, gh: FakeGitHub, session: AsyncSession
+) -> None:
+    r2 = gh.add_repo("o/r2")
+    r2.files = {}
+    first = await link_repo(client, org, project)
+    second = await link_repo(client, org, project, repo="o/r2")
+    admin = auth(org.group_admin)
+    r = await client.post(
+        f"/api/projects/{project}/sprints",
+        json={"name": "Sprint 1", "starts_on": "2026-11-02", "ends_on": "2026-11-13"},
+        headers=admin,
+    )
+    sprint_id = UUID(r.json()["id"])
+    # Made in the first repository only, until an issue elsewhere joins.
+    assert await milestone(session, sprint_id, first) is not None
+    assert not r2.milestones
+
+    r = await client.post(
+        f"/api/projects/{project}/tasks",
+        json={"title": "API側", "repo_link_id": second["id"], "sprint_id": str(sprint_id)},
+        headers=admin,
+    )
+    task = r.json()
+    number = await milestone(session, sprint_id, second)
+    assert number is not None and r2.milestones[number]["title"] == "Sprint 1"
+    assert r2.issues[task["issue_number"]]["milestone"]["number"] == number
+    # The first repository's milestone stays put.
+    assert await milestone(session, sprint_id, first) is not None
+
+    # Renaming updates both milestones.
+    r = await client.patch(f"/api/sprints/{sprint_id}", json={"name": "Sprint 1b"}, headers=admin)
+    assert r.status_code == 200
+    assert [m["title"] for m in gh.milestones.values()] == ["Sprint 1b"]
+    assert [m["title"] for m in r2.milestones.values()] == ["Sprint 1b"]
+
+    # Same-named milestones of different repositories are one sprint.
+    r2.milestones[90] = {"number": 90, "title": "Sprint 2", "state": "open", "due_on": None}
+    gh.milestones[91] = {"number": 91, "title": "Sprint 2", "state": "open", "due_on": None}
+    for link, num in ((second, 90), (first, 91)):
+        r = await client.post(
+            f"/api/repo-hooks/{link['id']}",
+            **signed(
+                link,
+                "milestone",
+                {
+                    "action": "created",
+                    "milestone": {"number": num, "title": "Sprint 2", "state": "open"},
+                },
+            ),
+        )
+        assert r.status_code == 200, r.text
+    sprints = (await session.exec(select(Sprint).where(Sprint.name == "Sprint 2"))).all()
+    assert len(sprints) == 1
+    assert await milestone(session, sprints[0].id, first) == 91
+    assert await milestone(session, sprints[0].id, second) == 90

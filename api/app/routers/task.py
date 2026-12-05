@@ -25,6 +25,7 @@ from app.models.base import utcnow
 from app.models.eol import EolFinding
 from app.models.package import Package, VulnMatch
 from app.models.project import Project, ProjectMember
+from app.models.repo import RepoLink
 from app.models.task import Sprint, SprintStatus, Task, TaskKind, TaskStatus
 from app.routers.vulnerability import _check_assignee, upgrade_out
 from app.schemas.task import (
@@ -51,7 +52,7 @@ from app.services.osv import _version_key
 from app.services.repo import sync as repo_sync
 
 # Changes that show on the linked issue.
-ISSUE_FIELDS = {"title", "kind", "status", "priority", "assignee_id", "sprint_id"}
+ISSUE_FIELDS = {"title", "kind", "status", "priority", "assignee_id", "sprint_id", "repo_link_id"}
 
 router = APIRouter(prefix="/api", tags=["tasks"])
 
@@ -129,6 +130,7 @@ async def task_rows(session: AsyncSession, tasks: list[Task]) -> list[TaskOut]:
                 position=t.position,
                 estimate_hours=t.estimate_hours,
                 auto_created=t.auto_created,
+                repo_link_id=t.repo_link_id,
                 issue_number=t.issue_number,
                 issue_url=t.issue_url,
                 security=security,
@@ -273,6 +275,12 @@ async def _check_refs(
             raise bad("Sprint not found")
 
 
+async def _check_repo_link(session: AsyncSession, project: Project, link_id: UUID) -> None:
+    link = await session.get(RepoLink, link_id)
+    if link is None or link.project_id != project.id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Repository link not found")
+
+
 def _set_status(task: Task, value: str) -> None:
     if value == task.status:
         return
@@ -299,6 +307,8 @@ async def create_task(
     if body.assignee_id is not None:
         await _check_assignee(body.assignee_id, project, session)
     await _check_refs(session, project, None, body.parent_id, body.depends_on, body.sprint_id)
+    if body.repo_link_id is not None:
+        await _check_repo_link(session, project, body.repo_link_id)
     task = Task(
         project_id=project_id,
         number=await security_tasks.next_number(session, project_id),
@@ -317,6 +327,7 @@ async def create_task(
         sprint_id=body.sprint_id,
         points=body.points,
         estimate_hours=body.estimate_hours,
+        repo_link_id=body.repo_link_id,
         created_by=actor.user.id,
     )
     _set_status(task, body.status)
@@ -396,6 +407,14 @@ async def update_task(
         body.depends_on if "depends_on" in fields else None,
         body.sprint_id if "sprint_id" in fields else None,
     )
+    if "repo_link_id" in fields and body.repo_link_id != task.repo_link_id:
+        if task.issue_number is not None:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "The task's issue already exists in another repository"
+            )
+        if body.repo_link_id is not None:
+            await _check_repo_link(session, project, body.repo_link_id)
+        task.repo_link_id = body.repo_link_id
     for key in (
         "title",
         "description",

@@ -3784,6 +3784,8 @@ export interface components {
             points?: number | null;
             /** Estimate Hours */
             estimate_hours?: number | null;
+            /** Repo Link Id */
+            repo_link_id?: string | null;
         };
         /** TaskDetail */
         TaskDetail: {
@@ -3838,6 +3840,8 @@ export interface components {
             estimate_hours: number | null;
             /** Auto Created */
             auto_created: boolean;
+            /** Repo Link Id */
+            repo_link_id: string | null;
             /** Issue Number */
             issue_number: number | null;
             /** Issue Url */
@@ -3921,6 +3925,8 @@ export interface components {
             estimate_hours: number | null;
             /** Auto Created */
             auto_created: boolean;
+            /** Repo Link Id */
+            repo_link_id: string | null;
             /** Issue Number */
             issue_number: number | null;
             /** Issue Url */
@@ -3977,6 +3983,8 @@ export interface components {
             position?: number | null;
             /** Estimate Hours */
             estimate_hours?: number | null;
+            /** Repo Link Id */
+            repo_link_id?: string | null;
         };
         /** TimesheetBody */
         TimesheetBody: {

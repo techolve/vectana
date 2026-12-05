@@ -11,6 +11,7 @@ import {
   TASK_PRIORITIES,
   TASK_STATUSES,
   type Member,
+  type RepoLink,
   type Sprint,
   type Task,
   type TaskKind,
@@ -175,6 +176,7 @@ export function TaskDialog({
   const [points, setPoints] = useState(task?.points?.toString() ?? "");
   const [hours, setHours] = useState(task?.estimate_hours?.toString() ?? "");
   const [description, setDescription] = useState(task?.description ?? "");
+  const [repoLinkId, setRepoLinkId] = useState(task?.repo_link_id ?? "");
   const [error, setError] = useState<string | null>(null);
 
   const people = [...assignees];
@@ -182,6 +184,10 @@ export function TaskDialog({
   const others = (tasks ?? []).filter((o) => o.id !== task?.id);
   const phases = others.filter((o) => !o.is_milestone);
   const openSprints = (sprints ?? []).filter((s) => s.status !== "closed" || s.id === sprintId);
+  // Where the issue goes: a choice only before it exists, and only with several repositories.
+  const { data: repoLinks } = useApi<RepoLink[]>(task?.issue_number ? null : `/projects/${projectId}/repo-links`);
+  const issueRepos = (repoLinks ?? []).filter((l) => (task?.auto_created ? l.security_issues : l.sync_issues));
+  const pickRepo = issueRepos.length > 1 || (!!repoLinkId && issueRepos.length > 0);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -201,6 +207,7 @@ export function TaskDialog({
       points: points === "" ? null : Number(points),
       estimate_hours: hours === "" ? null : Number(hours),
       description: description || null,
+      ...(task?.issue_number ? {} : { repo_link_id: repoLinkId || null }),
     };
     if (milestone && !body.start_date) body.start_date = body.due_date;
     try {
@@ -355,6 +362,18 @@ export function TaskDialog({
                   <Input id="task-hours" type="number" min={0} step={0.5} value={hours} onChange={(e) => setHours(e.target.value)} />
                 </LabeledField>
               </div>
+              {pickRepo && (
+                <LabeledField label={t("tasks.repository")}>
+                  <OptionSelect
+                    value={repoLinkId}
+                    onValueChange={setRepoLinkId}
+                    options={[
+                      { value: "", label: t("tasks.repositoryAuto") },
+                      ...issueRepos.map((l) => ({ value: l.id, label: l.repo })),
+                    ]}
+                  />
+                </LabeledField>
+              )}
               <LabeledField label={t("tasks.description")} htmlFor="task-desc">
                 <Textarea id="task-desc" value={description} onChange={(e) => setDescription(e.target.value)} />
               </LabeledField>
