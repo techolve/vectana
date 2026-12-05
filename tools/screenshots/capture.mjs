@@ -52,6 +52,13 @@ async function tab(text, name, options) {
   await shot(name, options);
 }
 
+/** A section inside a project tab (セキュリティ → 脆弱性, 営業・収支 → 見積・請求). */
+async function sub(tabText, text, name, options) {
+  await page.getByRole("tab").filter({ hasText: label(tabText) }).first().click();
+  await page.getByRole("tab").filter({ hasText: label(text) }).last().click();
+  await shot(name, options);
+}
+
 /** A section of the project's Settings tab (members, repositories, webhooks, CI). */
 async function section(text, name, options) {
   await page.getByRole("tab").filter({ hasText: label(messages.project.tabs.settings) }).first().click();
@@ -97,15 +104,26 @@ const idOf = (key) => {
 };
 const tabs = messages.project.tabs;
 
+// Pin two projects to the sidebar, as a user would from the project's ⋯ menu.
+await page.evaluate((ids) => localStorage.setItem("vectana.pinnedProjects", JSON.stringify(ids)), [idOf("portal"), idOf("api")]);
+await open("/");
+await shot("dashboard");
+await page.keyboard.press("Control+k");
+await page.getByRole("dialog").waitFor();
+await shot("command-palette");
+await page.keyboard.press("Escape");
+
 await open(`/projects/detail/?id=${idOf("portal")}`);
 await shot("project-overview", { fullPage: true });
 await tab(tabs.tasks, "project-gantt");
-await tab(tabs.security, "project-security");
-await tab(tabs.estimates, "project-estimates", { fullPage: true });
-await tab(tabs.actuals, "project-actuals", { fullPage: true });
-await tab(tabs.vulns, "project-vulns");
-await tab(tabs.eol, "project-eol");
-await tab(tabs.packages, "project-packages");
+const security = messages.project.security;
+const business = messages.project.business;
+await sub(tabs.security, security.tasks, "project-security");
+await sub(tabs.business, business.estimates, "project-estimates", { fullPage: true });
+await sub(tabs.business, business.actuals, "project-actuals", { fullPage: true });
+await sub(tabs.security, security.vulns, "project-vulns");
+await sub(tabs.security, security.eol, "project-eol");
+await sub(tabs.security, security.packages, "project-packages");
 const sections = messages.project.settingsNav;
 await section(sections.members, "project-members");
 await section(sections.repos, "project-repos");
@@ -120,7 +138,12 @@ await tab(tabs.tasks, "project-maintenance");
 
 await open(`/projects/detail/?id=${idOf("production")}`);
 await shot("deal-overview");
-await tab(tabs.activity, "project-activity");
+// Moving a deal to 受注 opens a dialog to pick the accepted estimate.
+await page.getByRole("button", { name: messages.stage.go.replace("{stage}", messages.labels.projectStatus.won) }).click();
+await page.getByRole("dialog").waitFor();
+await shot("stage-win");
+await page.keyboard.press("Escape");
+await sub(tabs.business, business.activity, "project-activity");
 
 await open("/customers/");
 await shot("customers");

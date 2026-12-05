@@ -47,7 +47,13 @@
     "org": "By organization",
     "customers": "Customers",
     "timesheet": "Timesheet",
-    "billing": "Billing"
+    "billing": "Billing",
+    "work": "Work",
+    "securityGroup": "Security",
+    "security": "Vulnerabilities & EOL",
+    "salesGroup": "Sales & billing",
+    "pinned": "Pinned",
+    "pinHint": "Pin projects from their ⋯ menu"
   },
   "labels": {
     "role": {
@@ -182,7 +188,8 @@
     "tasksTeam": "Team",
     "tasksUnassigned": "Unassigned",
     "assign": "Assign →",
-    "seeAll": "See all →"
+    "seeAll": "See all →",
+    "overdueVulns": "{count} overdue vulnerabilities"
   },
   "matches": {
     "severity": "Severity",
@@ -273,10 +280,11 @@
       "overview": "Overview",
       "estimates": "Estimates {count}",
       "tasks": "Tasks",
-      "security": "Security {count}",
+      "security": "Security",
       "activity": "Deal notes",
       "actuals": "Estimate vs actual",
-      "repos": "Repositories"
+      "repos": "Repositories",
+      "business": "Sales & money"
     },
     "noMatches": "No vulnerabilities found",
     "settingsNav": {
@@ -285,6 +293,22 @@
       "repos": "GitHub & GitLab",
       "webhooks": "Notifications (Webhook)",
       "tokens": "CI"
+    },
+    "scan": "Scan",
+    "more": "More actions",
+    "pin": "Pin to sidebar",
+    "unpin": "Unpin",
+    "managerIs": "Lead {name}",
+    "security": {
+      "tasks": "Tasks",
+      "vulns": "Vulnerabilities",
+      "eol": "EOL",
+      "packages": "Packages"
+    },
+    "business": {
+      "estimates": "Estimates & billing",
+      "activity": "Deal notes",
+      "actuals": "Estimate vs actual"
     }
   },
   "packages": {
@@ -590,7 +614,8 @@
     "methodHint": "Both use the same tasks",
     "startsOn": "Start",
     "endsOn": "End",
-    "nextActionOn": "Next action due"
+    "nextActionOn": "Next action due",
+    "description": "Description"
   },
   "estimates": {
     "description": "Additional work and maintenance renewals are added as new estimates of this project.",
@@ -1086,7 +1111,7 @@
     "days": "{days} days",
     "invoices": "Billing schedule",
     "invoicesHint": "Planned invoices from won estimates. Invoices are issued in your accounting software; accounting records them here.",
-    "editSchedule": "Edit in Estimates →",
+    "editSchedule": "Edit in Sales & money →",
     "noInvoices": "No invoices planned yet. Create them from a won estimate.",
     "invoice": "Item",
     "plannedOn": "Planned",
@@ -1102,5 +1127,51 @@
     "manage": "Manage →",
     "noMembers": "No members",
     "activity": "Recent deal notes"
+  },
+  "palette": {
+    "title": "Search & go",
+    "placeholder": "Projects, pages, CVEs, packages",
+    "projects": "Projects",
+    "pages": "Pages",
+    "security": "Vulnerabilities",
+    "searchVulns": "Search vulnerabilities for \"{q}\"",
+    "empty": "Nothing found",
+    "keys": "↑↓ to select ・ Enter to open ・ Esc to close"
+  },
+  "stage": {
+    "title": "Stage",
+    "hold": "Put on hold",
+    "lose": "Mark as lost",
+    "loseHint": "Keep a reason so you can look back later.",
+    "now": "Now",
+    "jump": "Move to \"{stage}\"",
+    "next": "Next: {stage}",
+    "go": "Move to {stage}",
+    "moved": "Moved to \"{stage}\"",
+    "reopen": "Reopen the deal",
+    "archived": {
+      "on_hold": "On hold",
+      "lost": "Lost"
+    },
+    "hint": {
+      "proposal": "Start on the proposal and estimate.",
+      "negotiation": "The estimate is out; waiting for the customer.",
+      "won": "Pick the accepted estimate to set the order amount and billing.",
+      "development": "Development starts: tasks and scans take the lead.",
+      "maintenance": "Switch to maintenance after delivery; tasks become a maintenance list."
+    },
+    "win": {
+      "title": "Mark as won",
+      "estimate": "Accepted estimate",
+      "days": "{days} person-days",
+      "noEstimate": "No estimate yet. You can set the amount from an estimate later.",
+      "date": "Won on",
+      "bill": "Plan one invoice ({date}, full amount)",
+      "effects": "What happens",
+      "effectAmount": "Records {amount} as the order amount",
+      "effectBill": "Plans one invoice (you can split it later)",
+      "effectTabs": "Task and security tabs move to the front",
+      "submit": "Mark as won"
+    }
   }
 }

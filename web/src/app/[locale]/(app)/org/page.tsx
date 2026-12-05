@@ -17,6 +17,7 @@ import {
   ErrorText,
   OptionSelect,
   PageHeader,
+  SecurityTabs,
   PageTabs,
   SEVERITY_STYLE,
   SeverityBadge,
@@ -42,6 +43,7 @@ function ancestors(rows: OrgRow[]): Map<string, string[]> {
 
 export default function OrgDashboardPage() {
   const t = useTranslations("org");
+  const tNav = useTranslations("nav");
   const { data, error } = useApi<OrgDashboard>("/org-dashboard");
   const [companyId, setCompanyId] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -85,24 +87,23 @@ export default function OrgDashboardPage() {
   return (
     <>
       <PageHeader
-        title={t("title")}
+        title={tNav("security")}
         description={t("description")}
-        actions={
-          <>
-            {companies.length > 1 && (
-              <OptionSelect
-                value={companyId}
-                onValueChange={setCompanyId}
-                options={[{ value: "", label: t("allCompanies") }, ...companies.map((c) => ({ value: c.id!, label: c.name }))]}
-              />
-            )}
-            <Button variant="outline" onClick={download} disabled={data.rows.length === 0}>
-              <DownloadIcon />
-              {t("csv")}
-            </Button>
-          </>
-        }
       />
+      <SecurityTabs active="org" />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {companies.length > 1 && (
+          <OptionSelect
+            value={companyId}
+            onValueChange={setCompanyId}
+            options={[{ value: "", label: t("allCompanies") }, ...companies.map((c) => ({ value: c.id!, label: c.name }))]}
+          />
+        )}
+        <Button variant="outline" onClick={download} disabled={data.rows.length === 0}>
+          <DownloadIcon />
+          {t("csv")}
+        </Button>
+      </div>
       <ErrorText>{error}</ErrorText>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
