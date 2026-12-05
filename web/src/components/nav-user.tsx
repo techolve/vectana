@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsUpDownIcon, LanguagesIcon, LogOutIcon, MoonIcon, SettingsIcon, SunIcon } from "lucide-react";
+import { Building2Icon, ChevronsUpDownIcon, LanguagesIcon, LogOutIcon, MoonIcon, SettingsIcon, SunIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 
@@ -77,6 +77,12 @@ export function NavUser({ me }: { me: Me }) {
                 <SettingsIcon />
                 {t("common.settings")}
               </DropdownMenuItem>
+              {me.can_manage_org && (
+                <DropdownMenuItem onClick={() => router.push("/admin/")}>
+                  <Building2Icon />
+                  {t("nav.admin")}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
                   <LanguagesIcon />

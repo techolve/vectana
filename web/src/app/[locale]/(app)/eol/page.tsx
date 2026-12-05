@@ -6,11 +6,12 @@ import { useTranslations } from "next-intl";
 import { EOL_STATUSES, type EolFinding } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { Input } from "@/components/ui/input";
-import { Empty, ErrorText, OptionSelect, PageHeader } from "@/components/common";
+import { Empty, ErrorText, OptionSelect, PageHeader, SecurityTabs } from "@/components/common";
 import { EolTable } from "@/components/eol-table";
 
 export default function EolPage() {
   const t = useTranslations("eol");
+  const tNav = useTranslations("nav");
   const [status, setStatus] = useState("attention");
   const [q, setQ] = useState("");
   const query =
@@ -25,23 +26,22 @@ export default function EolPage() {
   return (
     <>
       <PageHeader
-        title={t("title")}
+        title={tNav("security")}
         description={t("description")}
-        actions={
-          <>
-            <Input className="w-48" placeholder={t("product")} value={q} onChange={(e) => setQ(e.target.value)} />
-            <OptionSelect
-              value={status}
-              onValueChange={setStatus}
-              options={[
-                { value: "attention", label: t("attention") },
-                { value: "", label: t("allStatuses") },
-                ...EOL_STATUSES.map((s) => ({ value: s, label: t(`statusLabel.${s}`) })),
-              ]}
-            />
-          </>
-        }
       />
+      <SecurityTabs active="eol" />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Input className="w-48" placeholder={t("product")} value={q} onChange={(e) => setQ(e.target.value)} />
+        <OptionSelect
+          value={status}
+          onValueChange={setStatus}
+          options={[
+            { value: "attention", label: t("attention") },
+            { value: "", label: t("allStatuses") },
+            ...EOL_STATUSES.map((s) => ({ value: s, label: t(`statusLabel.${s}`) })),
+          ]}
+        />
+      </div>
       <ErrorText>{error}</ErrorText>
       {data && (rows.length === 0 ? <Empty>{t("empty")}</Empty> : <EolTable findings={rows} showProject />)}
     </>

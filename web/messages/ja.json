@@ -47,7 +47,13 @@
     "org": "組織別",
     "customers": "顧客",
     "timesheet": "実績工数",
-    "billing": "請求"
+    "billing": "請求",
+    "work": "ワーク",
+    "securityGroup": "セキュリティ",
+    "security": "脆弱性・EOL",
+    "salesGroup": "営業・経理",
+    "pinned": "ピン留め",
+    "pinHint": "プロジェクトの ⋯ メニューからピン留めできます"
   },
   "labels": {
     "role": {
@@ -182,7 +188,8 @@
     "tasksTeam": "チーム",
     "tasksUnassigned": "未割り当て",
     "assign": "割り当てる →",
-    "seeAll": "すべて見る →"
+    "seeAll": "すべて見る →",
+    "overdueVulns": "期限超過の脆弱性 {count} 件"
   },
   "matches": {
     "severity": "重大度",
@@ -273,10 +280,11 @@
       "overview": "概要",
       "estimates": "見積 {count}",
       "tasks": "タスク",
-      "security": "セキュリティ対応 {count}",
+      "security": "セキュリティ",
       "activity": "商談メモ",
       "actuals": "見積と実績",
-      "repos": "リポジトリ連携"
+      "repos": "リポジトリ連携",
+      "business": "営業・収支"
     },
     "noMatches": "ヒットした脆弱性はありません",
     "settingsNav": {
@@ -285,6 +293,22 @@
       "repos": "GitHub・GitLab 連携",
       "webhooks": "通知（Webhook）",
       "tokens": "CI 連携"
+    },
+    "scan": "スキャン",
+    "more": "その他の操作",
+    "pin": "サイドバーにピン留め",
+    "unpin": "ピン留めを外す",
+    "managerIs": "責任者 {name}",
+    "security": {
+      "tasks": "対応タスク",
+      "vulns": "脆弱性",
+      "eol": "EOL",
+      "packages": "パッケージ"
+    },
+    "business": {
+      "estimates": "見積・請求",
+      "activity": "商談メモ",
+      "actuals": "見積と実績"
     }
   },
   "packages": {
@@ -590,7 +614,8 @@
     "methodHint": "データはどちらも同じタスクです",
     "startsOn": "開始日",
     "endsOn": "終了日",
-    "nextActionOn": "次のアクションの期日"
+    "nextActionOn": "次のアクションの期日",
+    "description": "説明"
   },
   "estimates": {
     "description": "追加開発や保守更新も、このプロジェクトの見積として追加します。",
@@ -1086,7 +1111,7 @@
     "days": "{days} 人日",
     "invoices": "請求予定",
     "invoicesHint": "受注した見積から作った請求の予定。請求書は会計ソフトで発行し、経理が請求済・入金済をつけます。",
-    "editSchedule": "見積タブで編集 →",
+    "editSchedule": "営業・収支で編集 →",
     "noInvoices": "まだ請求予定はありません。受注した見積から作れます。",
     "invoice": "内容",
     "plannedOn": "予定日",
@@ -1102,5 +1127,51 @@
     "manage": "管理 →",
     "noMembers": "メンバーはいません",
     "activity": "最近の商談メモ"
+  },
+  "palette": {
+    "title": "検索・移動",
+    "placeholder": "プロジェクト・ページ・CVE・パッケージ",
+    "projects": "プロジェクト",
+    "pages": "ページ",
+    "security": "脆弱性",
+    "searchVulns": "脆弱性を「{q}」で検索",
+    "empty": "見つかりません",
+    "keys": "↑↓ で選択 ・ Enter で開く ・ Esc で閉じる"
+  },
+  "stage": {
+    "title": "段階",
+    "hold": "保留にする",
+    "lose": "失注にする",
+    "loseHint": "理由を残しておくと、あとで振り返れます。",
+    "now": "今",
+    "jump": "「{stage}」にする",
+    "next": "次は「{stage}」",
+    "go": "{stage}に進める",
+    "moved": "「{stage}」にしました",
+    "reopen": "商談を再開する",
+    "archived": {
+      "on_hold": "保留中です",
+      "lost": "失注しました"
+    },
+    "hint": {
+      "proposal": "提案書や見積を作りはじめる段階です。",
+      "negotiation": "見積を出して、先方の検討を待つ段階です。",
+      "won": "採用された見積を選ぶと、受注金額と請求予定が決まります。",
+      "development": "開発を始めると、タスクとスキャンが中心になります。",
+      "maintenance": "納品後の保守に切り替えます。タスクは保守一覧になります。"
+    },
+    "win": {
+      "title": "受注にする",
+      "estimate": "採用する見積",
+      "days": "{days} 人日",
+      "noEstimate": "見積がまだありません。金額はあとで見積から設定できます。",
+      "date": "受注日",
+      "bill": "請求予定を 1 回分つくる（{date}・全額）",
+      "effects": "受注にするとこうなります",
+      "effectAmount": "受注金額 {amount} を記録",
+      "effectBill": "請求予定を 1 件作成（あとで分割できます）",
+      "effectTabs": "タスク・セキュリティのタブが前に来ます",
+      "submit": "受注にする"
+    }
   }
 }

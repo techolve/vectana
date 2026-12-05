@@ -7,17 +7,18 @@ import { useTranslations } from "next-intl";
 import { SEVERITIES, type Match } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { Input } from "@/components/ui/input";
-import { ErrorText, OptionSelect, PageHeader } from "@/components/common";
+import { ErrorText, OptionSelect, PageHeader, SecurityTabs } from "@/components/common";
 import { MatchTable } from "@/components/match-table";
 
 function VulnerabilityList() {
   const t = useTranslations();
+  const tNav = useTranslations("nav");
   const params = useSearchParams();
   const [severity, setSeverity] = useState(params.get("severity") ?? "");
   const [status, setStatus] = useState(params.get("status") ?? "open");
   const [assignee, setAssignee] = useState(params.get("assignee") ?? "");
   const [overdue, setOverdue] = useState(params.get("overdue") === "true" ? "true" : "");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(params.get("q") ?? "");
   const query = new URLSearchParams();
   if (severity) query.set("severity", severity);
   query.set("status", status);
@@ -43,48 +44,47 @@ function VulnerabilityList() {
   return (
     <>
       <PageHeader
-        title={t("vulns.title")}
+        title={tNav("security")}
         description={t("vulns.description")}
-        actions={
-          <>
-            <Input className="w-48" placeholder={t("common.keyword")} value={q} onChange={(e) => setQ(e.target.value)} />
-            <OptionSelect
-              value={severity}
-              onValueChange={setSeverity}
-              options={[{ value: "", label: t("vulns.allSeverities") }, ...SEVERITIES.map((s) => ({ value: s, label: s }))]}
-            />
-            <OptionSelect
-              value={status}
-              onValueChange={setStatus}
-              // "open,ack" = still needs action; "" = everything.
-              options={[
-                { value: "open", label: t("labels.status.open") },
-                { value: "open,ack", label: t("vulns.status.unresolved") },
-                { value: "ack", label: t("labels.status.ack") },
-                { value: "ignored", label: t("labels.status.ignored") },
-                { value: "", label: t("vulns.status.all") },
-              ]}
-            />
-            <OptionSelect
-              value={assignee}
-              onValueChange={setAssignee}
-              options={[
-                { value: "", label: t("vulns.allAssignees") },
-                { value: "me", label: t("vulns.assignedToMe") },
-                { value: "none", label: t("triage.unassigned") },
-              ]}
-            />
-            <OptionSelect
-              value={overdue}
-              onValueChange={setOverdue}
-              options={[
-                { value: "", label: t("vulns.anyDueDate") },
-                { value: "true", label: t("triage.overdue") },
-              ]}
-            />
-          </>
-        }
       />
+      <SecurityTabs active="vulns" />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Input className="w-48" placeholder={t("common.keyword")} value={q} onChange={(e) => setQ(e.target.value)} />
+        <OptionSelect
+          value={severity}
+          onValueChange={setSeverity}
+          options={[{ value: "", label: t("vulns.allSeverities") }, ...SEVERITIES.map((s) => ({ value: s, label: s }))]}
+        />
+        <OptionSelect
+          value={status}
+          onValueChange={setStatus}
+          // "open,ack" = still needs action; "" = everything.
+          options={[
+            { value: "open", label: t("labels.status.open") },
+            { value: "open,ack", label: t("vulns.status.unresolved") },
+            { value: "ack", label: t("labels.status.ack") },
+            { value: "ignored", label: t("labels.status.ignored") },
+            { value: "", label: t("vulns.status.all") },
+          ]}
+        />
+        <OptionSelect
+          value={assignee}
+          onValueChange={setAssignee}
+          options={[
+            { value: "", label: t("vulns.allAssignees") },
+            { value: "me", label: t("vulns.assignedToMe") },
+            { value: "none", label: t("triage.unassigned") },
+          ]}
+        />
+        <OptionSelect
+          value={overdue}
+          onValueChange={setOverdue}
+          options={[
+            { value: "", label: t("vulns.anyDueDate") },
+            { value: "true", label: t("triage.overdue") },
+          ]}
+        />
+      </div>
       <ErrorText>{error}</ErrorText>
       {data && <MatchTable matches={filtered} onChanged={reload} showProject empty={t("vulns.empty")} />}
     </>

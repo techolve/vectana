@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback } from "react";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+
+import { Link } from "@/i18n/navigation";
 
 import { cn } from "@/lib/utils";
 import { SEVERITIES, type Severity, type SeverityCounts } from "@/lib/api";
@@ -167,6 +169,76 @@ export function PageTabs<T extends string>({
         {tabs.map((t) => (
           <TabsTrigger key={t.value} value={t.value} className="flex-none">
             {t.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
+}
+
+/** Underlined tabs that are links to sibling pages (same look as PageTabs). */
+export function LinkTabs({
+  tabs,
+  label,
+}: {
+  tabs: { href: string; label: React.ReactNode; active: boolean }[];
+  label: string;
+}) {
+  return (
+    <nav aria-label={label} className="mb-4 flex gap-1 overflow-x-auto border-b">
+      {tabs.map((tab) => (
+        <Link
+          key={tab.href}
+          href={tab.href}
+          aria-current={tab.active ? "page" : undefined}
+          className={cn(
+            "-mb-px flex-none border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors",
+            tab.active
+              ? "border-foreground font-medium text-foreground"
+              : "border-transparent text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** The 脆弱性 / EOL / 組織別 tabs shared by the three security pages. */
+export function SecurityTabs({ active }: { active: "vulns" | "eol" | "org" }) {
+  const t = useTranslations("nav");
+  return (
+    <LinkTabs
+      label={t("security")}
+      tabs={[
+        { href: "/vulnerabilities/", label: t("vulnerabilities"), active: active === "vulns" },
+        { href: "/eol/", label: t("eol"), active: active === "eol" },
+        { href: "/org/", label: t("org"), active: active === "org" },
+      ]}
+    />
+  );
+}
+
+/** Segmented switch for the sections inside a tab (e.g. セキュリティ → 脆弱性). */
+export function SubTabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+  label,
+}: {
+  tabs: { value: T; label: React.ReactNode; count?: number }[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  return (
+    <Tabs value={value} onValueChange={(v) => onChange(v as T)} className="mb-4">
+      <TabsList aria-label={label} className="h-auto flex-wrap justify-start">
+        {tabs.map((t) => (
+          <TabsTrigger key={t.value} value={t.value} className="flex-none px-3 py-1">
+            {t.label}
+            {t.count != null && <span className="text-xs text-muted-foreground tabular-nums">{t.count}</span>}
           </TabsTrigger>
         ))}
       </TabsList>

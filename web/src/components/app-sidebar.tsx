@@ -1,16 +1,14 @@
 "use client";
 
 import {
-  BugIcon,
-  Building2Icon,
-  CalendarClockIcon,
   ClockIcon,
   ContactIcon,
   FolderIcon,
   LayoutDashboardIcon,
-  MoreHorizontalIcon,
-  NetworkIcon,
+  PinIcon,
   ReceiptIcon,
+  SearchIcon,
+  ShieldAlertIcon,
   ShieldIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -18,6 +16,7 @@ import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
 import type { Me, Project } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
+import { usePinnedProjects } from "@/lib/pins";
 import { cn } from "@/lib/utils";
 import {
   Sidebar,
@@ -33,31 +32,54 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { NavUser } from "@/components/nav-user";
+import { useOpenCommandPalette } from "@/components/command-palette";
 
-const PROJECT_LIMIT = 8;
+type T = ReturnType<typeof useTranslations<"nav">>;
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  /** Other paths that light this item up (e.g. the security tabs). */
+  also?: string[];
+};
+
+/** The sidebar menu, grouped: daily work, security, then sales and billing (by role). */
+export function navSections(me: Me, t: T): { label: string; items: NavItem[] }[] {
+  const sales: NavItem[] = [
+    ...(me.can_see_customers ? [{ href: "/customers/", label: t("customers"), icon: ContactIcon }] : []),
+    ...(me.can_see_invoices ? [{ href: "/billing/", label: t("billing"), icon: ReceiptIcon }] : []),
+  ];
+  return [
+    {
+      label: t("work"),
+      items: [
+        { href: "/", label: t("dashboard"), icon: LayoutDashboardIcon },
+        { href: "/projects/", label: t("projects"), icon: FolderIcon },
+        { href: "/timesheet/", label: t("timesheet"), icon: ClockIcon },
+      ],
+    },
+    {
+      label: t("securityGroup"),
+      items: [{ href: "/vulnerabilities/", label: t("security"), icon: ShieldAlertIcon, also: ["/eol/", "/org/"] }],
+    },
+    ...(sales.length ? [{ label: t("salesGroup"), items: sales }] : []),
+  ];
+}
 
 // Based on the shadcn sidebar-07 block (collapses to icons).
 export function AppSidebar({ me, ...props }: { me: Me } & React.ComponentProps<typeof Sidebar>) {
   const t = useTranslations();
+  const tNav = useTranslations("nav");
   const pathname = usePathname();
+  const openPalette = useOpenCommandPalette();
+  const { pins } = usePinnedProjects();
   const { data: all } = useApi<Project[]>("/projects");
-  // Deals and archived projects stay on the project list only.
-  const projects = all?.filter((p) => !p.archived && !p.is_deal);
+  const pinned = pins.map((id) => all?.find((p) => p.id === id)).filter((p): p is Project => !!p && !p.archived);
   const projectId = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("id");
 
-  const nav = [
-    { href: "/", label: t("nav.dashboard"), icon: LayoutDashboardIcon },
-    { href: "/org/", label: t("nav.org"), icon: NetworkIcon },
-    { href: "/projects/", label: t("nav.projects"), icon: FolderIcon },
-    ...(me.can_see_customers ? [{ href: "/customers/", label: t("nav.customers"), icon: ContactIcon }] : []),
-    { href: "/vulnerabilities/", label: t("nav.vulnerabilities"), icon: BugIcon },
-    { href: "/eol/", label: t("nav.eol"), icon: CalendarClockIcon },
-    { href: "/timesheet/", label: t("nav.timesheet"), icon: ClockIcon },
-    ...(me.can_see_invoices ? [{ href: "/billing/", label: t("nav.billing"), icon: ReceiptIcon }] : []),
-    ...(me.can_manage_org ? [{ href: "/admin/", label: t("nav.admin"), icon: Building2Icon }] : []),
-  ];
-  const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname.replace(/\/$/, "") === href.replace(/\/$/, "");
+  const norm = (p: string) => p.replace(/\/$/, "") || "/";
+  const isActive = (item: NavItem) =>
+    [item.href, ...(item.also ?? [])].some((h) => (h === "/" ? pathname === "/" : norm(pathname).startsWith(norm(h))));
 
   return (
     <Sidebar collapsible="icon" {...props}>
@@ -74,61 +96,71 @@ export function AppSidebar({ me, ...props }: { me: Me } & React.ComponentProps<t
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip={t("palette.title")}
+              onClick={openPalette}
+              className="border bg-background text-muted-foreground shadow-xs"
+            >
+              <SearchIcon />
+              <span className="flex-1">{t("palette.title")}</span>
+              <kbd className="rounded border px-1 font-mono text-[10px] group-data-[collapsible=icon]:hidden">⌘K</kbd>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>{t("nav.platform")}</SidebarGroupLabel>
-          <SidebarMenu>
-            {nav.map(({ href, label, icon: Icon }) => (
-              <SidebarMenuItem key={href}>
-                <SidebarMenuButton tooltip={label} isActive={isActive(href)} render={<Link href={href} />}>
-                  <Icon />
-                  <span>{label}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
-        {projects && projects.length > 0 && (
-          <SidebarGroup className="group-data-[collapsible=icon]:hidden">
-            <SidebarGroupLabel>{t("nav.myProjects")}</SidebarGroupLabel>
+        {navSections(me, tNav).map((section) => (
+          <SidebarGroup key={section.label}>
+            <SidebarGroupLabel>{section.label}</SidebarGroupLabel>
             <SidebarMenu>
-              {projects.slice(0, PROJECT_LIMIT).map((p) => {
-                const issues = p.open_counts.CRITICAL + p.open_counts.HIGH + p.eol_counts.eol;
+              {section.items.map((item) => {
+                const Icon = item.icon;
                 return (
-                  <SidebarMenuItem key={p.id}>
-                    <SidebarMenuButton
-                      isActive={pathname.startsWith("/projects/detail") && projectId === p.id}
-                      render={<Link href={{ pathname: "/projects/detail/", query: { id: p.id } }} />}
-                    >
-                      <span
-                        className={cn(
-                          "size-2 shrink-0 rounded-full",
-                          p.open_counts.CRITICAL || p.eol_counts.eol
-                            ? "bg-red-600"
-                            : p.open_counts.HIGH || p.eol_counts.approaching
-                              ? "bg-orange-500"
-                              : "bg-emerald-500",
-                        )}
-                      />
-                      <span>{p.name}</span>
+                  <SidebarMenuItem key={item.href}>
+                    <SidebarMenuButton tooltip={item.label} isActive={isActive(item)} render={<Link href={item.href} />}>
+                      <Icon />
+                      <span>{item.label}</span>
                     </SidebarMenuButton>
-                    {issues > 0 && <SidebarMenuBadge>{issues}</SidebarMenuBadge>}
                   </SidebarMenuItem>
                 );
               })}
-              {projects.length > PROJECT_LIMIT && (
-                <SidebarMenuItem>
-                  <SidebarMenuButton className="text-sidebar-foreground/70" render={<Link href="/projects/" />}>
-                    <MoreHorizontalIcon />
-                    <span>{t("nav.more")}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              )}
             </SidebarMenu>
           </SidebarGroup>
-        )}
+        ))}
+        <SidebarGroup className="group-data-[collapsible=icon]:hidden">
+          <SidebarGroupLabel>{tNav("pinned")}</SidebarGroupLabel>
+          <SidebarMenu>
+            {pinned.map((p) => (
+              <SidebarMenuItem key={p.id}>
+                <SidebarMenuButton
+                  isActive={pathname.startsWith("/projects/detail") && projectId === p.id}
+                  render={<Link href={{ pathname: "/projects/detail/", query: { id: p.id } }} />}
+                >
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "size-2 shrink-0 rounded-full",
+                      p.open_counts.CRITICAL || p.eol_counts.eol
+                        ? "bg-red-600"
+                        : p.open_counts.HIGH || p.eol_counts.approaching
+                          ? "bg-orange-500"
+                          : "bg-muted-foreground/40",
+                    )}
+                  />
+                  <span>{p.name}</span>
+                </SidebarMenuButton>
+                {p.open_counts.CRITICAL > 0 && <SidebarMenuBadge>{p.open_counts.CRITICAL}</SidebarMenuBadge>}
+              </SidebarMenuItem>
+            ))}
+            {pinned.length === 0 && (
+              <li className="flex items-start gap-2 px-2 py-1 text-xs text-muted-foreground">
+                <PinIcon className="mt-0.5 size-3 shrink-0" />
+                {tNav("pinHint")}
+              </li>
+            )}
+          </SidebarMenu>
+        </SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
         <NavUser me={me} />

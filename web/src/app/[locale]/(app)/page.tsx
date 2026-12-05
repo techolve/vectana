@@ -9,24 +9,15 @@ import { useApi } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import {
-  Empty,
-  ErrorText,
-  PageHeader,
-  PageTabs,
-  SeverityCountsInline,
-  useFormatDate,
-} from "@/components/common";
-import { MatchTable } from "@/components/match-table";
-import { EOL_STYLE, EolTable } from "@/components/eol-table";
+import { Empty, ErrorText, PageHeader, SeverityCountsInline, useFormatDate } from "@/components/common";
+import { EOL_STYLE } from "@/components/eol-table";
 import { useMe } from "@/components/app-shell";
 import { TaskRow } from "@/components/task/task-list";
 
 export default function DashboardPage() {
   const t = useTranslations();
   const me = useMe();
-  const { data, error, reload } = useApi<Dashboard>("/dashboard");
-  const [tab, setTab] = useState<"vulns" | "eol">("vulns");
+  const { data, error } = useApi<Dashboard>("/dashboard");
 
   return (
     <>
@@ -34,36 +25,12 @@ export default function DashboardPage() {
       <ErrorText>{error}</ErrorText>
       {data && (
         <>
-          <div className="grid grid-cols-1 overflow-hidden rounded-xl border sm:grid-cols-3">
-            <KpiCell
-              label={t("dashboard.mine")}
-              value={data.triage.mine}
-              href={{ pathname: "/vulnerabilities/", query: { status: "open,ack", assignee: "me" } }}
-            />
-            <KpiCell
-              label={t("dashboard.overdue")}
-              value={data.triage.overdue}
-              danger={data.triage.overdue > 0}
-              href={{ pathname: "/vulnerabilities/", query: { status: "open,ack", overdue: "true" } }}
-            />
-            <KpiCell
-              label={t("dashboard.unassigned")}
-              value={data.triage.unassigned}
-              note={t("dashboard.assign")}
-              href={{ pathname: "/vulnerabilities/", query: { status: "open", assignee: "none" } }}
-            />
-          </div>
-
           <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
             <div className="min-w-0 xl:flex-[2]">
-              <TasksCard />
+              <TasksCard overdue={data.triage.overdue} />
             </div>
             <div className="flex min-w-0 flex-col gap-4 xl:flex-1">
               <SeveritySummary counts={data.open_counts} overdue={data.triage.overdue} eol={data.eol_counts} />
-              <div className="grid grid-cols-2 overflow-hidden rounded-xl border">
-                <KpiCell label={t("dashboard.projects")} value={data.project_count} href="/projects/" small />
-                <KpiCell label={t("dashboard.packages")} value={data.package_count} small />
-              </div>
             </div>
           </div>
 
@@ -71,52 +38,28 @@ export default function DashboardPage() {
             <CardHeader>
               <CardTitle>{t("dashboard.health")}</CardTitle>
               <CardDescription>{t("dashboard.healthDescription")}</CardDescription>
+              <CardAction>
+                <Link href="/projects/" className="text-sm font-medium hover:underline">
+                  {t("dashboard.seeAll")}
+                </Link>
+              </CardAction>
             </CardHeader>
             <CardContent>
               {data.projects.length === 0 ? (
-                <Empty>{t("dashboard.noProjects")}</Empty>
+                <Empty>
+                  {t("dashboard.noProjects")}{" "}
+                  {data.package_count === 0 &&
+                    t.rich("dashboard.emptyHint", {
+                      link: (chunks) => (
+                        <Link href="/projects/" className="underline">
+                          {chunks}
+                        </Link>
+                      ),
+                    })}
+                </Empty>
               ) : (
                 <ProjectHealthTable projects={data.projects} />
               )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("dashboard.todo")}</CardTitle>
-              <CardAction />
-            </CardHeader>
-            <CardContent>
-              <PageTabs
-                value={tab}
-                onChange={setTab}
-                tabs={[
-                  { value: "vulns", label: t("dashboard.tabVulns", { count: data.recent.length }) },
-                  { value: "eol", label: t("dashboard.tabEol", { count: data.eol.length }) },
-                ]}
-              />
-              {tab === "vulns" && (
-                <MatchTable
-                  matches={data.recent}
-                  onChanged={reload}
-                  showProject
-                  empty={
-                    <>
-                      {t("dashboard.empty")}{" "}
-                      {data.package_count === 0 &&
-                        t.rich("dashboard.emptyHint", {
-                          link: (chunks) => (
-                            <Link href="/projects/" className="underline">
-                              {chunks}
-                            </Link>
-                          ),
-                        })}
-                    </>
-                  }
-                />
-              )}
-              {tab === "eol" &&
-                (data.eol.length === 0 ? <Empty>{t("dashboard.eolEmpty")}</Empty> : <EolTable findings={data.eol} showProject />)}
             </CardContent>
           </Card>
         </>
@@ -128,27 +71,44 @@ export default function DashboardPage() {
 type TaskScope = "mine" | "team" | "unassigned";
 
 /** What to work on next: my tasks, my projects' tasks, or nobody's yet. */
-function TasksCard() {
+function TasksCard({ overdue }: { overdue: number }) {
   const t = useTranslations();
   const router = useRouter();
   const [scope, setScope] = useState<TaskScope>("mine");
-  const { data } = useApi<Task[]>(`/tasks?scope=${scope}&limit=10`);
+  const { data: mine } = useApi<Task[]>("/tasks?scope=mine&limit=100");
+  const { data: team } = useApi<Task[]>("/tasks?scope=team&limit=100");
+  const { data: unassigned } = useApi<Task[]>("/tasks?scope=unassigned&limit=100");
+  const lists = { mine, team, unassigned };
+  const data = lists[scope]?.slice(0, 10);
+  const count = (l?: Task[]) => (l ? (l.length >= 100 ? "99+" : String(l.length)) : undefined);
   const open = (task: Task) => router.push({ pathname: "/projects/detail/", query: { id: task.project_id } });
   return (
     <Card>
       <CardHeader>
         <CardTitle>{t("dashboard.tasks")}</CardTitle>
+        {overdue > 0 && (
+          <CardDescription>
+            <Link
+              href={{ pathname: "/vulnerabilities/", query: { status: "open,ack", overdue: "true" } }}
+              className="font-medium text-red-700 hover:underline dark:text-red-400"
+            >
+              {t("dashboard.overdueVulns", { count: overdue })}
+            </Link>
+          </CardDescription>
+        )}
+        <CardAction>
+          <ScopeSwitch
+            value={scope}
+            onChange={setScope}
+            tabs={[
+              { value: "mine", label: t("dashboard.tasksMine"), count: count(mine) },
+              { value: "team", label: t("dashboard.tasksTeam"), count: count(team) },
+              { value: "unassigned", label: t("dashboard.tasksUnassigned"), count: count(unassigned) },
+            ]}
+          />
+        </CardAction>
       </CardHeader>
       <CardContent>
-        <PageTabs
-          value={scope}
-          onChange={setScope}
-          tabs={[
-            { value: "mine", label: t("dashboard.tasksMine") },
-            { value: "team", label: t("dashboard.tasksTeam") },
-            { value: "unassigned", label: t("dashboard.tasksUnassigned") },
-          ]}
-        />
         {data &&
           (data.length === 0 ? (
             <Empty>{t("dashboard.tasksEmpty")}</Empty>
@@ -166,41 +126,33 @@ function TasksCard() {
   );
 }
 
-/** One cell of a bordered KPI strip; only an alarming number gets colour. */
-function KpiCell({
-  label,
+function ScopeSwitch<T extends string>({
+  tabs,
   value,
-  note,
-  danger,
-  small,
-  href,
+  onChange,
 }: {
-  label: string;
-  value: number;
-  note?: string;
-  danger?: boolean;
-  small?: boolean;
-  href?: React.ComponentProps<typeof Link>["href"];
+  tabs: { value: T; label: string; count?: string }[];
+  value: T;
+  onChange: (v: T) => void;
 }) {
-  const cls = cn(
-    "flex h-full flex-col gap-1 border-b px-5 py-4 last:border-0 sm:border-r sm:border-b-0",
-    href && "hover:bg-muted/50",
-  );
-  const body = (
-    <>
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <span className={cn("font-semibold tabular-nums", small ? "text-2xl" : "text-3xl", danger && "text-red-700 dark:text-red-400")}>
-        {value}
-      </span>
-      {note && <span className="text-xs text-muted-foreground">{note}</span>}
-    </>
-  );
-  return href ? (
-    <Link href={href} className={cls}>
-      {body}
-    </Link>
-  ) : (
-    <div className={cls}>{body}</div>
+  return (
+    <div role="group" className="inline-flex rounded-lg bg-muted p-0.5">
+      {tabs.map((tab) => (
+        <button
+          key={tab.value}
+          type="button"
+          aria-pressed={tab.value === value}
+          onClick={() => onChange(tab.value)}
+          className={cn(
+            "rounded-md px-2.5 py-1 text-sm whitespace-nowrap",
+            tab.value === value ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {tab.label}
+          {tab.count != null && <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">{tab.count}</span>}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -253,12 +205,12 @@ function SeveritySummary({
             />
           ))}
         </div>
-        <div className="grid grid-cols-2 gap-y-1 text-sm">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
           {SEVERITIES.filter((k) => k !== "UNKNOWN" || counts[k] > 0).map((k) => (
             <Link
               key={k}
               href={{ pathname: "/vulnerabilities/", query: { severity: k } }}
-              className="inline-flex items-center gap-1.5 hover:underline"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap hover:underline"
             >
               <span aria-hidden className={cn("size-2.5 rounded-full", SEVERITY_BAR[k])} />
               <span className="font-medium">{k}</span>
