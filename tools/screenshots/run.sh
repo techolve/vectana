@@ -79,4 +79,5 @@ for locale in ja en; do
   kill "$api_pid"; wait "$api_pid" 2>/dev/null || true; api_pid=""
 done
 
+node "$here/manifest.mjs" "$out" "$root"
 echo "Screenshots written to $out"
