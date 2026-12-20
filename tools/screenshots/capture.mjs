@@ -83,12 +83,36 @@ async function get(apiPath) {
   }, apiPath);
 }
 
+// The docs must look like the app on a reader's machine. Chromium on Linux
+// draws Japanese with whatever CJK font is installed (IPA, WenQuanYi...), so
+// the screenshots must come from macOS, where the font stack resolves to the
+// system font and Hiragino Sans. Asks Chromium which fonts it actually used.
+async function checkFonts() {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("DOM.enable");
+  await cdp.send("CSS.enable");
+  const { root } = await cdp.send("DOM.getDocument", { depth: -1 });
+  const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: "h1" });
+  const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId });
+  const used = fonts.map((f) => f.familyName);
+  console.log(`  fonts (${locale}): ${used.join(", ")}`);
+  const want = locale === "ja" ? /Hiragino|ヒラギノ/ : /SF|System Font|Helvetica/;
+  if (!used.some((name) => want.test(name)) && !process.env.ALLOW_OTHER_FONTS) {
+    throw new Error(
+      `the page renders with ${used.join(", ")}, not the macOS system fonts readers see. ` +
+        "Take the screenshots on macOS (or set ALLOW_OTHER_FONTS=1 for a throwaway run).",
+    );
+  }
+  await cdp.detach();
+}
+
 // Login: the empty form, then sign in through it.
 await open("/login/");
 await shot("login");
 await login(ADMIN_EMAIL, ADMIN_PASSWORD);
 
 await open("/");
+await checkFonts();
 await shot("dashboard");
 
 await open("/org/");

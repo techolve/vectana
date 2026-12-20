@@ -25,6 +25,7 @@ const manifest = {
   version,
   commit: git("rev-parse", "HEAD"),
   dirty,
+  platform: process.platform,
   images,
 };
 writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
