@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { DownloadIcon, ExternalLinkIcon, GitBranchIcon, KeyRoundIcon, ListTodoIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { DownloadIcon, ExternalLinkIcon, GitBranchIcon, KeyRoundIcon, Link2Icon, ListTodoIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
-import { api, type RepoImport, type RepoLink, type RepoProvider } from "@/lib/api";
+import { api, type RepoConnectionRef, type RepoImport, type RepoLink, type RepoProvider } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,12 +16,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Empty, ErrorText, LabeledField, OptionSelect, useFormatDate } from "@/components/common";
+import { connectionCovers, connectionLabel, PROVIDERS } from "@/components/repo-provider";
 import { CopyBlock } from "@/components/project/tokens-panel";
-
-const PROVIDERS: { value: RepoProvider; label: string }[] = [
-  { value: "github", label: "GitHub" },
-  { value: "gitlab", label: "GitLab" },
-];
 
 function splitPaths(text: string): string[] {
   return text
@@ -33,6 +29,7 @@ function splitPaths(text: string): string[] {
 export function ReposPanel({ projectId, canManage }: { projectId: string; canManage: boolean }) {
   const t = useTranslations("repos");
   const { data, reload } = useApi<RepoLink[]>(`/projects/${projectId}/repo-links`);
+  const { data: connections } = useApi<RepoConnectionRef[]>(canManage ? `/projects/${projectId}/repo-connections` : null);
   const [adding, setAdding] = useState(false);
 
   return (
@@ -49,11 +46,12 @@ export function ReposPanel({ projectId, canManage }: { projectId: string; canMan
         (data.length === 0 ? (
           <Empty>{t("empty")}</Empty>
         ) : (
-          data.map((link) => <RepoCard key={link.id} link={link} canManage={canManage} onChanged={reload} />)
+          data.map((link) => <RepoCard key={link.id} link={link} connections={connections ?? []} canManage={canManage} onChanged={reload} />)
         ))}
       {adding && (
         <AddRepoDialog
           projectId={projectId}
+          connections={connections ?? []}
           onClose={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);
@@ -67,10 +65,37 @@ export function ReposPanel({ projectId, canManage }: { projectId: string; canMan
   );
 }
 
-function AddRepoDialog({ projectId, onClose, onSaved }: { projectId: string; onClose: () => void; onSaved: () => void }) {
+/** Suggests the connection's repositories; any name can still be typed. */
+function RepoSuggestions({ id, projectId, connectionId }: { id: string; projectId: string; connectionId: string }) {
+  const { data } = useApi<string[]>(`/projects/${projectId}/repo-connections/${connectionId}/repositories`);
+  return (
+    <datalist id={id}>
+      {(data ?? []).map((name) => (
+        <option key={name} value={name} />
+      ))}
+    </datalist>
+  );
+}
+
+const OWN_TOKEN = "own";
+
+function AddRepoDialog({
+  projectId,
+  connections,
+  onClose,
+  onSaved,
+}: {
+  projectId: string;
+  connections: RepoConnectionRef[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const t = useTranslations("repos");
   const tc = useTranslations("common");
-  const [provider, setProvider] = useState<RepoProvider>("github");
+  const [picked, setPicked] = useState<string | null>(null);
+  const connection = connections.find((c) => c.id === (picked ?? connections[0]?.id));
+  const [ownProvider, setProvider] = useState<RepoProvider>("github");
+  const provider = connection?.provider ?? ownProvider;
   const [selfHosted, setSelfHosted] = useState(false);
   const [baseUrl, setBaseUrl] = useState("");
   const [repo, setRepo] = useState("");
@@ -90,10 +115,10 @@ function AddRepoDialog({ projectId, onClose, onSaved }: { projectId: string; onC
       await api(`/projects/${projectId}/repo-links`, {
         method: "POST",
         json: {
-          provider,
-          base_url: selfHosted && baseUrl ? baseUrl : null,
+          ...(connection
+            ? { connection_id: connection.id }
+            : { provider, base_url: selfHosted && baseUrl ? baseUrl : null, token }),
           repo: repo.trim(),
-          token,
           sync_issues: syncIssues,
           security_issues: securityIssues,
           import_paths: splitPaths(paths),
@@ -117,40 +142,65 @@ function AddRepoDialog({ projectId, onClose, onSaved }: { projectId: string; onC
         </DialogHeader>
         <form onSubmit={save}>
           <FieldGroup>
-            <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
-              <LabeledField label={t("provider")}>
-                <OptionSelect value={provider} onValueChange={(v) => setProvider(v as RepoProvider)} options={PROVIDERS} />
+            {connections.length > 0 ? (
+              <LabeledField label={t("connection")} hint={t(connection ? "connectionHint" : "ownTokenHint")}>
+                <OptionSelect
+                  value={connection?.id ?? OWN_TOKEN}
+                  onValueChange={setPicked}
+                  options={[
+                    ...connections.map((c) => ({ value: c.id, label: connectionLabel(c) })),
+                    { value: OWN_TOKEN, label: t("ownToken") },
+                  ]}
+                />
               </LabeledField>
+            ) : (
+              <p className="text-sm text-muted-foreground">{t("noConnections")}</p>
+            )}
+            <div className={connection ? "grid gap-4" : "grid gap-4 sm:grid-cols-[10rem_1fr]"}>
+              {!connection && (
+                <LabeledField label={t("provider")}>
+                  <OptionSelect value={provider} onValueChange={(v) => setProvider(v as RepoProvider)} options={PROVIDERS} />
+                </LabeledField>
+              )}
               <LabeledField label={t("repo")} htmlFor="repo-name" hint={t(provider === "github" ? "repoHintGithub" : "repoHintGitlab")}>
                 <Input
                   id="repo-name"
                   required
                   pattern="[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)+"
-                  placeholder={provider === "github" ? "acme/portal" : "group/subgroup/portal"}
+                  placeholder={provider === "github" ? `${connection?.owner ?? "acme"}/portal` : `${connection?.owner || "group/subgroup"}/portal`}
+                  list={connection ? "repo-suggestions" : undefined}
+                  autoComplete="off"
                   value={repo}
                   onChange={(e) => setRepo(e.target.value)}
                 />
+                {connection && (
+                  <RepoSuggestions key={connection.id} id="repo-suggestions" projectId={projectId} connectionId={connection.id} />
+                )}
               </LabeledField>
             </div>
-            <Label className="flex items-center gap-2 font-normal">
-              <Checkbox checked={selfHosted} onCheckedChange={(v) => setSelfHosted(!!v)} />
-              {t(provider === "github" ? "enterprise" : "selfHosted")}
-            </Label>
-            {selfHosted && (
-              <LabeledField label={t("baseUrl")} htmlFor="repo-base" hint={t(provider === "github" ? "baseUrlHintGithub" : "baseUrlHintGitlab")}>
-                <Input
-                  id="repo-base"
-                  type="url"
-                  required
-                  placeholder={provider === "github" ? "https://github.example.com/api/v3" : "https://gitlab.example.com"}
-                  value={baseUrl}
-                  onChange={(e) => setBaseUrl(e.target.value)}
-                />
-              </LabeledField>
+            {!connection && (
+              <>
+                <Label className="flex items-center gap-2 font-normal">
+                  <Checkbox checked={selfHosted} onCheckedChange={(v) => setSelfHosted(!!v)} />
+                  {t(provider === "github" ? "enterprise" : "selfHosted")}
+                </Label>
+                {selfHosted && (
+                  <LabeledField label={t("baseUrl")} htmlFor="repo-base" hint={t(provider === "github" ? "baseUrlHintGithub" : "baseUrlHintGitlab")}>
+                    <Input
+                      id="repo-base"
+                      type="url"
+                      required
+                      placeholder={provider === "github" ? "https://github.example.com/api/v3" : "https://gitlab.example.com"}
+                      value={baseUrl}
+                      onChange={(e) => setBaseUrl(e.target.value)}
+                    />
+                  </LabeledField>
+                )}
+                <LabeledField label={t("token")} htmlFor="repo-token" hint={t(provider === "github" ? "tokenHintGithub" : "tokenHintGitlab")}>
+                  <Input id="repo-token" type="password" required autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
+                </LabeledField>
+              </>
             )}
-            <LabeledField label={t("token")} htmlFor="repo-token" hint={t(provider === "github" ? "tokenHintGithub" : "tokenHintGitlab")}>
-              <Input id="repo-token" type="password" required autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
-            </LabeledField>
             <div className="grid gap-2">
               <Label className="flex items-center gap-2 font-normal">
                 <Checkbox checked={syncIssues} onCheckedChange={(v) => setSyncIssues(!!v)} />
@@ -184,7 +234,17 @@ function AddRepoDialog({ projectId, onClose, onSaved }: { projectId: string; onC
   );
 }
 
-function RepoCard({ link, canManage, onChanged }: { link: RepoLink; canManage: boolean; onChanged: () => void }) {
+function RepoCard({
+  link,
+  connections,
+  canManage,
+  onChanged,
+}: {
+  link: RepoLink;
+  connections: RepoConnectionRef[];
+  canManage: boolean;
+  onChanged: () => void;
+}) {
   const t = useTranslations("repos");
   const formatDate = useFormatDate();
   const [busy, setBusy] = useState<string | null>(null);
@@ -192,6 +252,9 @@ function RepoCard({ link, canManage, onChanged }: { link: RepoLink; canManage: b
   const [token, setToken] = useState("");
   const [showToken, setShowToken] = useState(false);
   const [lastImport, setLastImport] = useState<RepoImport | null>(null);
+  const shared = connections.find((c) => c.id === link.connection_id);
+  // Only offered to links that still have a token of their own.
+  const switchable = link.connection_id ? [] : connections.filter((c) => connectionCovers(c, link.provider, link.base_url, link.repo));
 
   async function patch(json: Record<string, unknown>) {
     try {
@@ -245,6 +308,11 @@ function RepoCard({ link, canManage, onChanged }: { link: RepoLink; canManage: b
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           <GitBranchIcon className="size-3.5" /> {link.default_branch}
         </span>
+        {link.connection_id && (
+          <Badge variant="secondary" title={shared && connectionLabel(shared)}>
+            {t("sharedConnection")}
+          </Badge>
+        )}
         {link.webhook_registered ? (
           <Badge variant="secondary">{t("webhookOn")}</Badge>
         ) : (
@@ -322,7 +390,7 @@ function RepoCard({ link, canManage, onChanged }: { link: RepoLink; canManage: b
               {t("savePaths")}
             </Button>
           </div>
-          {showToken ? (
+          {link.connection_id ? null : showToken ? (
             <form
               className="flex flex-wrap items-end gap-2"
               onSubmit={async (e) => {
@@ -339,9 +407,16 @@ function RepoCard({ link, canManage, onChanged }: { link: RepoLink; canManage: b
               </Button>
             </form>
           ) : (
-            <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setShowToken(true)}>
-              <KeyRoundIcon /> {t("changeToken")}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setShowToken(true)}>
+                <KeyRoundIcon /> {t("changeToken")}
+              </Button>
+              {switchable.map((c) => (
+                <Button key={c.id} variant="ghost" size="sm" onClick={() => patch({ connection_id: c.id })}>
+                  <Link2Icon /> {t("useConnection", { name: connectionLabel(c) })}
+                </Button>
+              ))}
+            </div>
           )}
           {!link.webhook_registered && link.webhook_secret && (
             <div className="grid gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">

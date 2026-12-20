@@ -95,6 +95,17 @@ test("PATCH sends only the given fields, keeping null", async () => {
   assert.deepEqual(calls[0]!.body, { status: "ack", due_date: null });
 });
 
+test("links a repository without a token", async () => {
+  const { client, calls } = await connect();
+  await client.callTool({
+    name: "create_repo_link",
+    arguments: { project_id: PROJECT, repo: "acme/portal", sync_issues: false, security_issues: false },
+  });
+  assert.equal(calls[0]!.method, "POST");
+  assert.equal(calls[0]!.url.pathname, `/api/projects/${PROJECT}/repo-links`);
+  assert.deepEqual(calls[0]!.body, { repo: "acme/portal", provider: "github", sync_issues: false, security_issues: false });
+});
+
 test("rejects bad arguments before calling the API", async () => {
   const { client, calls } = await connect();
   const result = await client.callTool({

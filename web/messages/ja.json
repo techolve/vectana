@@ -420,6 +420,7 @@
       "departments": "部署",
       "users": "ユーザー",
       "invitations": "招待",
+      "connections": "外部サービス接続",
       "system": "システム設定"
     }
   },
@@ -1037,6 +1038,25 @@
     "addItem": "回を追加",
     "sum": "合計 {sum} / 見積 {total}"
   },
+  "connections": {
+    "description": "GitHub の Organization・個人アカウント、または GitLab のサーバーを一度登録すると、各プロジェクトはトークンを入力せずにリポジトリを連携できます。トークンは暗号化して保存し、登録後は誰にも表示しません。",
+    "add": "接続を登録",
+    "empty": "登録されている接続はありません",
+    "connection": "接続",
+    "scope": "使える会社",
+    "scopeHint": "この会社のプロジェクト管理者は、トークンで見えるすべてのリポジトリを連携できます（BP は使えません）",
+    "allCompanies": "すべての会社",
+    "links": "連携中のリポジトリ",
+    "ownerGithub": "Organization または個人アカウント",
+    "ownerGitlab": "グループ（任意）",
+    "ownerHintGithub": "Fine-grained token は所有者ごとに発行されるため、所有者ごとに登録します",
+    "ownerHintGitlab": "空欄ならサーバー全体で使います",
+    "tokenHintGithub": "Fine-grained token（Resource owner にこの所有者を選択）: Contents 読み取り、Issues 読み書き、Webhooks 読み書き（Webhook を自動登録する場合）",
+    "tokenHintGitlab": "専用ユーザーの個人アクセストークンまたはグループアクセストークン（api スコープ。Webhook の自動登録には Maintainer 以上）",
+    "changeToken": "トークンを変更",
+    "inUse": "連携中のリポジトリがあるため削除できません",
+    "confirmDelete": "接続「{name}」を削除しますか？"
+  },
   "repos": {
     "description": "GitHub・GitLab（セルフホスト含む）のリポジトリを連携すると、Issue とタスク、マイルストーンとスプリントが双方向に同期され、既定ブランチへの push と毎日1回、lockfile・SBOM を自動で取り込みます。",
     "add": "リポジトリを連携",
@@ -1082,7 +1102,14 @@
     "manualWebhookGithub": "Webhook を自動登録できませんでした。リポジトリの Settings → Webhooks で、下の URL とシークレットを登録してください（Content type: application/json、イベント: Pushes・Issues・Milestones・Pull requests）。",
     "manualWebhookGitlab": "Webhook を自動登録できませんでした。プロジェクトの設定 → Webhooks で、下の URL をシークレットトークン付きで登録してください（トリガー: プッシュ、Issue、マージリクエスト）。",
     "webhookUrl": "Webhook の URL",
-    "webhookSecret": "シークレット"
+    "webhookSecret": "シークレット",
+    "connection": "接続",
+    "connectionHint": "管理者が登録した接続を使います。トークンの入力は不要です",
+    "ownToken": "このリポジトリ専用のトークンを使う",
+    "ownTokenHint": "この連携だけで使うトークンを入力します",
+    "noConnections": "管理者が「組織管理 → 外部サービス接続」で接続を登録すると、トークンを入力せずに連携できます。",
+    "sharedConnection": "共有の接続",
+    "useConnection": "共有の接続に切り替え（{name}）"
   },
   "oauth": {
     "title": "{client} が Vectana へのアクセスを求めています",
