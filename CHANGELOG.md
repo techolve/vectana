@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2026-12-22
+
+### Fixed
+
+- pnpm 10+ lockfiles that start with a separate document for pnpm itself are imported; pnpm's own packages are skipped (#31)
+- Files a repository import cannot read are shown as the link's last error until an import reads them (#31)
+
 ## [1.5.0] - 2026-12-21
 
 ### Added
@@ -155,6 +162,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add Date and Message-ID headers
 
+[1.5.1]: https://github.com/techolve/vectana/compare/v1.5.0..v1.5.1
 [1.5.0]: https://github.com/techolve/vectana/compare/v1.4.0..v1.5.0
 [1.4.0]: https://github.com/techolve/vectana/compare/v1.3.1..v1.4.0
 [1.3.1]: https://github.com/techolve/vectana/compare/v1.3.0..v1.3.1
