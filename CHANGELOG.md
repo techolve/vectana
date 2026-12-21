@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-21
+
+### Added
+
+- Shared GitHub / GitLab connections: an administrator registers the token of a GitHub owner (organization or personal account) or a GitLab server once under Organization → Connections, and projects link its repositories without entering a token. Links with their own token keep working and can switch over (#28)
+- MCP tools `list_repo_connections`, `list_connection_repositories` and `create_repo_link` (#28)
+
+### Changed
+
+- Documentation screenshots record their source version and image hashes in `manifest.json`, and are only taken when the page renders in the macOS fonts (#25, #26)
+
+### Security
+
+- Update dnspython to 2.9.2 (GHSA-vvf4-9x63-8xvv) (#27)
+
 ## [1.4.0] - 2026-12-05
 
 ### Added
@@ -140,6 +155,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add Date and Message-ID headers
 
+[1.5.0]: https://github.com/techolve/vectana/compare/v1.4.0..v1.5.0
 [1.4.0]: https://github.com/techolve/vectana/compare/v1.3.1..v1.4.0
 [1.3.1]: https://github.com/techolve/vectana/compare/v1.3.0..v1.3.1
 [1.3.0]: https://github.com/techolve/vectana/compare/v1.2.0..v1.3.0
