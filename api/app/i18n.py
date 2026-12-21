@@ -128,6 +128,25 @@ ERRORS_JA: dict[str, str] = {
     # Repository links
     "Repository link not found": "リポジトリ連携が見つかりません",
     "This repository is already linked": "このリポジトリはすでに連携されています",
+    "Connection not found": "接続が見つかりません",
+    "This connection already exists": "この接続はすでに登録されています",
+    "This connection is used by linked repositories": (
+        "この接続を使っているリポジトリ連携があります。先に連携を解除するか、切り替えてください"
+    ),
+    "Projects of other companies use this connection": (
+        "ほかの会社のプロジェクトがこの接続を使っています"
+    ),
+    "Only group administrators can share a connection with every company": (
+        "全社で使う接続はグループ管理者のみ登録・変更できます"
+    ),
+    "Give a connection or a token, not both": "接続とトークンはどちらか一方だけ指定してください",
+    "The connection does not cover this repository": "この接続の対象外のリポジトリです",
+    "No connection covers this repository; ask an administrator to add one": (
+        "このリポジトリに使える接続がありません。管理者に接続の登録を依頼してください"
+    ),
+    "Connections of several servers cover this repository; pick one": (
+        "複数のサーバーの接続が当てはまります。接続を選んでください"
+    ),
     "Invalid webhook signature": "Webhook の署名が正しくありません",
     "Invalid JSON": "JSON の形式が正しくありません",
     "The access token cannot be read; enter it again": (
@@ -146,6 +165,7 @@ PATTERNS_JA: list[tuple[re.Pattern[str], str]] = [
         r"対応していないファイルです（\1）。対応形式: \2",
     ),
     (re.compile(r"^Could not parse (.*?): (.*)$"), r"\1 を読み込めませんでした: \2"),
+    (re.compile(r"^Cannot connect: (.*)$"), r"接続できません: \1"),
     (re.compile(r"^Cannot read the repository: (.*)$"), r"リポジトリを読み取れません: \1"),
 ]
 

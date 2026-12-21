@@ -24,7 +24,7 @@ from app.i18n import DEFAULT_LOCALE, t
 from app.models.base import utcnow
 from app.models.eol import Runtime
 from app.models.package import Package
-from app.models.repo import RepoLink, RepoProvider
+from app.models.repo import RepoConnection, RepoLink, RepoProvider
 from app.models.task import (
     SecuritySubject,
     Sprint,
@@ -38,6 +38,7 @@ from app.models.task import (
 from app.models.user import User
 from app.schemas.project import ImportResult
 from app.services import importer
+from app.services.repo import secrets
 from app.services.repo.client import (
     Issue,
     IssueChange,
@@ -82,6 +83,17 @@ def is_mapped_label(label: str) -> bool:
 def _aware(dt: datetime) -> datetime:
     # SQLite hands timestamps back naive; Postgres keeps the zone.
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+async def open_client(session: AsyncSession, link: RepoLink) -> RepoClient:
+    """A client with the token of the link's connection, or the link's own."""
+    blob = link.token_encrypted
+    if link.connection_id is not None:
+        connection = await session.get(RepoConnection, link.connection_id)
+        blob = connection.token_encrypted if connection else None
+    return make_client(
+        link.provider, link.base_url, link.repo, secrets.decrypt(blob) if blob else None
+    )
 
 
 async def record_error(session: AsyncSession, link: RepoLink, exc: Exception) -> None:
@@ -272,7 +284,7 @@ async def push_task(session: AsyncSession, task: Task) -> None:
     if link is None:
         return
     try:
-        client = make_client(link)
+        client = await open_client(session, link)
         try:
             await _push_task_with(session, client, task, link)
         finally:
@@ -374,7 +386,7 @@ async def push_sprint(session: AsyncSession, sprint: Sprint) -> None:
         if not link.sync_issues:
             continue
         try:
-            client = make_client(link)
+            client = await open_client(session, link)
             try:
                 await _push_sprint_with(session, client, sprint, link)
             finally:
@@ -636,7 +648,7 @@ async def apply_merged(session: AsyncSession, link: RepoLink, text: str) -> int:
 async def pull_issues(session: AsyncSession, link: RepoLink) -> tuple[int, int]:
     """Bring in the open issues and the milestones (first link, or catching
     up). Returns (tasks created or updated, sprints). Commits."""
-    client = make_client(link)
+    client = await open_client(session, link)
     try:
         milestones = [m for m in await client.list_milestones() if m.state == "open"]
         for m in milestones:
@@ -696,7 +708,7 @@ def wanted_paths(link: RepoLink, paths: list[str]) -> list[str]:
 async def import_repo(session: AsyncSession, link: RepoLink) -> RepoImport:
     """Import every supported file on the default branch. Files that are gone
     from the branch take their packages and runtimes with them. Commits."""
-    client = make_client(link)
+    client = await open_client(session, link)
     try:
         sha, paths = await client.tree(link.default_branch)
         outcome = RepoImport(sha=sha)

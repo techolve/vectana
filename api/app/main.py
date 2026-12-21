@@ -27,6 +27,7 @@ from app.routers import (
     personal_token,
     project,
     repo,
+    repo_connection,
     report,
     task,
     timesheet,
@@ -80,6 +81,7 @@ app.include_router(eol.router)
 app.include_router(vulnerability.router)
 app.include_router(report.router)
 app.include_router(repo.router)
+app.include_router(repo_connection.router)
 app.include_router(oauth.router)
 app.include_router(mcp.router)
 

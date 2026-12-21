@@ -1423,6 +1423,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/repo-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** プロジェクトで使える接続の一覧 */
+        get: operations["list_project_connections_api_projects__project_id__repo_connections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/repo-connections/{connection_id}/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 接続から見えるリポジトリの一覧 */
+        get: operations["list_repositories_api_projects__project_id__repo_connections__connection_id__repositories_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repo-links/{link_id}": {
         parameters: {
             query?: never;
@@ -1497,6 +1531,45 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/repo-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GitHub / GitLab 接続の一覧 */
+        get: operations["list_connections_api_repo_connections_get"];
+        put?: never;
+        /** 接続を登録 */
+        post: operations["create_connection_api_repo_connections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/repo-connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 接続を削除 */
+        delete: operations["delete_connection_api_repo_connections__connection_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * 接続のトークン・公開範囲を変更
+         * @description The server and owner stay: a token must never be sent to another server.
+         */
+        patch: operations["update_connection_api_repo_connections__connection_id__patch"];
         trace?: never;
     };
     "/api/oauth/register": {
@@ -3379,6 +3452,75 @@ export interface components {
              */
             response_types: string[];
         };
+        /** RepoConnectionBody */
+        RepoConnectionBody: {
+            provider: components["schemas"]["RepoProvider"];
+            /** Base Url */
+            base_url?: string | null;
+            /**
+             * Owner
+             * @description GitHub: organization or user (required). GitLab: group, or empty
+             */
+            owner?: string | null;
+            /**
+             * Company Id
+             * @description Empty: every company of the group
+             */
+            company_id?: string | null;
+            /** Token */
+            token: string;
+        };
+        /** RepoConnectionOut */
+        RepoConnectionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Provider */
+            provider: string;
+            /** Base Url */
+            base_url: string;
+            /** Owner */
+            owner: string;
+            /** Company Id */
+            company_id: string | null;
+            /** Company Name */
+            company_name: string | null;
+            /** Link Count */
+            link_count: number;
+            /** Can Edit */
+            can_edit: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * RepoConnectionRef
+         * @description What project managers see when they pick a connection.
+         */
+        RepoConnectionRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Provider */
+            provider: string;
+            /** Base Url */
+            base_url: string;
+            /** Owner */
+            owner: string;
+        };
+        /** RepoConnectionUpdate */
+        RepoConnectionUpdate: {
+            /** Token */
+            token?: string | null;
+            /** Company Id */
+            company_id?: string | null;
+        };
         /** RepoImportFile */
         RepoImportFile: {
             /** Path */
@@ -3396,9 +3538,16 @@ export interface components {
             /** Removed Sources */
             removed_sources: number;
         };
-        /** RepoLinkBody */
+        /**
+         * RepoLinkBody
+         * @description Uses a shared connection (``connection_id``, or the one that covers the
+         *     repository when neither it nor ``token`` is given), or the link's own token.
+         */
         RepoLinkBody: {
+            /** @default github */
             provider: components["schemas"]["RepoProvider"];
+            /** Connection Id */
+            connection_id?: string | null;
             /** Base Url */
             base_url?: string | null;
             /**
@@ -3407,7 +3556,7 @@ export interface components {
              */
             repo: string;
             /** Token */
-            token: string;
+            token?: string | null;
             /**
              * Sync Issues
              * @default true
@@ -3438,6 +3587,8 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
+            /** Connection Id */
+            connection_id: string | null;
             /** Provider */
             provider: string;
             /** Base Url */
@@ -3478,6 +3629,8 @@ export interface components {
         };
         /** RepoLinkUpdate */
         RepoLinkUpdate: {
+            /** Connection Id */
+            connection_id?: string | null;
             /** Token */
             token?: string | null;
             /** Default Branch */
@@ -7845,6 +7998,71 @@ export interface operations {
             };
         };
     };
+    list_project_connections_api_projects__project_id__repo_connections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoConnectionRef"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_repositories_api_projects__project_id__repo_connections__connection_id__repositories_get: {
+        parameters: {
+            query?: {
+                search?: string;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_link_api_repo_links__link_id__delete: {
         parameters: {
             query?: never;
@@ -7991,6 +8209,123 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_connections_api_repo_connections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoConnectionOut"][];
+                };
+            };
+        };
+    };
+    create_connection_api_repo_connections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoConnectionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoConnectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_connection_api_repo_connections__connection_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_connection_api_repo_connections__connection_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoConnectionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoConnectionOut"];
                 };
             };
             /** @description Validation Error */

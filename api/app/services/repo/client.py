@@ -10,13 +10,13 @@ from urllib.parse import quote
 
 import httpx
 
-from app.models.repo import RepoLink, RepoProvider
-from app.services.repo import secrets
+from app.models.repo import RepoProvider
 
 GITHUB_API = "https://api.github.com"
 GITLAB_URL = "https://gitlab.com"
 TIMEOUT = 15.0
 MAX_TREE_PAGES = 20
+MAX_REPO_PAGES = 10
 
 # Tests replace this with an httpx.MockTransport.
 transport: httpx.AsyncBaseTransport | None = None
@@ -86,13 +86,13 @@ def default_base_url(provider: str) -> str:
     return GITHUB_API if provider == RepoProvider.github else GITLAB_URL
 
 
-def make_client(link: RepoLink, token: str | None = None) -> RepoClient:
-    token = token if token is not None else secrets.decrypt(link.token_encrypted)
+def make_client(provider: str, base_url: str, repo: str, token: str | None) -> RepoClient:
+    """``sync.open_client`` finds the token of a saved link."""
     if not token:
         raise RepoError("The access token cannot be read; enter it again")
-    if link.provider == RepoProvider.github:
-        return GitHubClient(link.base_url, link.repo, token)
-    return GitLabClient(link.base_url, link.repo, token)
+    if provider == RepoProvider.github:
+        return GitHubClient(base_url, repo, token)
+    return GitLabClient(base_url, repo, token)
 
 
 class _Base:
@@ -433,3 +433,68 @@ class GitLabClient(_Base):
 
     async def delete_webhook(self, hook_id: str) -> None:
         await self._call("DELETE", f"{self.p}/hooks/{hook_id}")
+
+
+# --- What a connection can reach ----------------------------------------------------
+
+
+class ServerClient(_Base):
+    """Calls that are about an owner or a server, not one repository."""
+
+    def __init__(self, provider: str, base_url: str, owner: str, token: str | None) -> None:
+        if not token:
+            raise RepoError("The access token cannot be read; enter it again")
+        self.provider = provider
+        self.owner = owner
+        if provider == RepoProvider.github:
+            super().__init__(
+                base_url,
+                {
+                    "Authorization": f"Bearer {token}",
+                    "Accept": "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                },
+            )
+        else:
+            super().__init__(f"{base_url.rstrip('/')}/api/v4", {"PRIVATE-TOKEN": token})
+
+    async def check(self) -> str:
+        """Try the token. Returns the owner as the provider spells it."""
+        if self.provider == RepoProvider.github:
+            return str((await self._json("GET", f"/users/{quote(self.owner, safe='')}"))["login"])
+        if self.owner:
+            group = await self._json("GET", f"/groups/{quote(self.owner, safe='')}")
+            return str(group["full_path"])
+        await self._json("GET", "/projects", params={"membership": "true", "per_page": 1})
+        return ""
+
+    async def repositories(self, search: str = "") -> list[str]:
+        """Full names of the repositories the token reaches, archived ones left out."""
+        github = self.provider == RepoProvider.github
+        params: dict[str, Any] = {"per_page": 100}
+        if github:
+            path = "/user/repos"
+            params["sort"] = "full_name"
+        else:
+            path = f"/groups/{quote(self.owner, safe='')}/projects" if self.owner else "/projects"
+            params |= {"archived": "false", "simple": "true"}
+            params |= {"include_subgroups": "true"} if self.owner else {"membership": "true"}
+            if search:
+                params["search"] = search
+        names: list[str] = []
+        for page in range(1, MAX_REPO_PAGES + 1):
+            rows = await self._json("GET", path, params={**params, "page": page})
+            names += [
+                d["full_name" if github else "path_with_namespace"]
+                for d in rows
+                if not d.get("archived")
+            ]
+            if len(rows) < 100:
+                break
+        if github:
+            # A token also lists repositories of other owners it can see.
+            prefix = f"{self.owner}/".lower()
+            names = [
+                n for n in names if n.lower().startswith(prefix) and search.lower() in n.lower()
+            ]
+        return sorted(names, key=str.lower)

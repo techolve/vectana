@@ -1,6 +1,7 @@
 """GitHub / GitLab repository links of a project, and the webhook they call.
 
-Project managers link a repository with an access token. Vectana then imports
+Project managers link a repository through a connection an administrator
+registered (see repo_connection.py), or with a token of its own. Vectana then imports
 the repository's lockfiles and SBOMs (on push to the default branch, once a
 day, or on demand) and keeps issues <-> tasks and milestones <-> sprints in
 step. The webhook is registered automatically when the token may; otherwise
@@ -16,7 +17,7 @@ from datetime import timedelta
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -25,8 +26,10 @@ from app.core.access import Actor, Level, accessible_project, get_actor, project
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, get_session
 from app.models.base import utcnow
-from app.models.repo import RepoLink, RepoProvider
+from app.models.project import Project
+from app.models.repo import RepoConnection, RepoLink, RepoProvider
 from app.schemas.repo import (
+    RepoConnectionRef,
     RepoImportFile,
     RepoImportOut,
     RepoLinkBody,
@@ -34,12 +37,13 @@ from app.schemas.repo import (
     RepoLinkUpdate,
     RepoSyncOut,
 )
-from app.services.repo import secrets
+from app.services.repo import connections, secrets
 from app.services.repo import sync as repo_sync
 from app.services.repo.client import (
     GitHubClient,
     GitLabClient,
     RepoError,
+    ServerClient,
     default_base_url,
     make_client,
 )
@@ -80,6 +84,7 @@ def _out(link: RepoLink, manager: bool) -> RepoLinkOut:
     return RepoLinkOut(
         id=link.id,
         project_id=link.project_id,
+        connection_id=link.connection_id,
         provider=link.provider,
         base_url=link.base_url,
         repo=link.repo,
@@ -122,6 +127,56 @@ async def list_links(project_id: UUID, actor: CurrentActor, session: Session) ->
     return [_out(link, manager) for link in rows]
 
 
+async def _connection(
+    connection_id: UUID, project: Project, actor: Actor, session: AsyncSession
+) -> RepoConnection:
+    connection = await session.get(RepoConnection, connection_id)
+    if connection is None or not connections.usable(connection, project, actor):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Connection not found")
+    return connection
+
+
+@router.get(
+    "/projects/{project_id}/repo-connections",
+    response_model=list[RepoConnectionRef],
+    summary="プロジェクトで使える接続の一覧",
+)
+async def list_project_connections(
+    project_id: UUID, actor: CurrentActor, session: Session
+) -> list[RepoConnection]:
+    project = await accessible_project(project_id, actor, session, Level.manage)
+    return await connections.for_project(session, project, actor)
+
+
+@router.get(
+    "/projects/{project_id}/repo-connections/{connection_id}/repositories",
+    response_model=list[str],
+    summary="接続から見えるリポジトリの一覧",
+)
+async def list_repositories(
+    project_id: UUID,
+    connection_id: UUID,
+    actor: CurrentActor,
+    session: Session,
+    search: Annotated[str, Query(max_length=200)] = "",
+) -> list[str]:
+    project = await accessible_project(project_id, actor, session, Level.manage)
+    connection = await _connection(connection_id, project, actor, session)
+    try:
+        client = ServerClient(
+            connection.provider,
+            connection.base_url,
+            connection.owner,
+            secrets.decrypt(connection.token_encrypted),
+        )
+        try:
+            return await client.repositories(search.strip())
+        finally:
+            await client.aclose()
+    except RepoError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+
+
 @router.post(
     "/projects/{project_id}/repo-links",
     response_model=RepoLinkOut,
@@ -137,20 +192,38 @@ async def create_link(
 ) -> RepoLinkOut:
     """Checks the token by reading the repository, registers the webhook when
     allowed, then imports dependency files and open issues in the background."""
-    await accessible_project(project_id, actor, session, Level.manage)
+    project = await accessible_project(project_id, actor, session, Level.manage)
+    if body.connection_id is not None and body.token is not None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Give a connection or a token, not both"
+        )
+    repo = body.repo.strip("/")
+    connection: RepoConnection | None = None
+    if body.connection_id is not None:
+        connection = await _connection(body.connection_id, project, actor, session)
+        _check_covers(connection, repo)
+    elif body.token is None:
+        usable = await connections.for_project(session, project, actor)
+        connection = _pick(usable, body.provider, body.base_url, repo)
     link = RepoLink(
         project_id=project_id,
-        provider=body.provider,
-        base_url=(body.base_url or default_base_url(body.provider)).rstrip("/"),
-        repo=body.repo.strip("/"),
-        token_encrypted=secrets.encrypt(body.token),
+        connection_id=connection.id if connection else None,
+        provider=connection.provider if connection else body.provider,
+        base_url=connection.base_url
+        if connection
+        else (body.base_url or default_base_url(body.provider)).rstrip("/"),
+        repo=repo,
+        token_encrypted=secrets.encrypt(body.token) if body.token else None,
         webhook_secret=secrets.new_webhook_secret(),
         sync_issues=body.sync_issues,
         security_issues=body.security_issues,
         import_paths=_paths(body.import_paths),
         created_by=actor.user.id,
     )
-    client = make_client(link, body.token)
+    try:
+        client = await repo_sync.open_client(session, link)
+    except RepoError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     try:
         try:
             link.default_branch = await client.default_branch()
@@ -176,6 +249,31 @@ async def create_link(
         raise HTTPException(status.HTTP_409_CONFLICT, "This repository is already linked") from exc
     tasks.add_task(_initial_sync, link.id)
     return _out(link, True)
+
+
+def _check_covers(connection: RepoConnection, repo: str) -> None:
+    if not connections.covers(connection, repo):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "The connection does not cover this repository"
+        )
+
+
+def _pick(
+    usable: list[RepoConnection], provider: str, base_url: str | None, repo: str
+) -> RepoConnection:
+    """The connection that covers a repository nobody picked one for."""
+    found = connections.covering(usable, provider, base_url, repo)
+    if not found:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "No connection covers this repository; ask an administrator to add one",
+        )
+    if len({c.base_url for c in found}) > 1:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Connections of several servers cover this repository; pick one",
+        )
+    return found[0]
 
 
 async def _initial_sync(link_id: UUID) -> None:
@@ -217,17 +315,34 @@ async def update_link(
     link_id: UUID, body: RepoLinkUpdate, actor: CurrentActor, session: Session
 ) -> RepoLinkOut:
     link = await _manage_link(link_id, actor, session)
-    if body.token is not None:
-        client = make_client(link, body.token)
+    if body.token is not None and body.connection_id is not None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Give a connection or a token, not both"
+        )
+    token = body.token
+    if body.connection_id is not None:
+        project = await accessible_project(link.project_id, actor, session, Level.manage)
+        connection = await _connection(body.connection_id, project, actor, session)
+        if (connection.provider, connection.base_url) != (link.provider, link.base_url):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "The connection does not cover this repository",
+            )
+        _check_covers(connection, link.repo)
+        token = secrets.decrypt(connection.token_encrypted)
+    if body.token is not None or body.connection_id is not None:
         try:
-            await client.default_branch()
+            client = make_client(link.provider, link.base_url, link.repo, token)
+            try:
+                await client.default_branch()
+            finally:
+                await client.aclose()
         except RepoError as exc:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT, f"Cannot read the repository: {exc}"
             ) from exc
-        finally:
-            await client.aclose()
-        link.token_encrypted = secrets.encrypt(body.token)
+        link.connection_id = body.connection_id
+        link.token_encrypted = secrets.encrypt(body.token) if body.token else None
         link.last_error = None
     if body.default_branch is not None:
         link.default_branch = body.default_branch.strip()
@@ -251,7 +366,7 @@ async def delete_link(link_id: UUID, actor: CurrentActor, session: Session) -> N
     link = await _manage_link(link_id, actor, session)
     if link.webhook_id:
         try:
-            client = make_client(link)
+            client = await repo_sync.open_client(session, link)
             try:
                 await client.delete_webhook(link.webhook_id)
             finally:
@@ -350,7 +465,7 @@ async def _github(
     if event == "issues" and "issue" in payload:
         if payload.get("action") == "deleted":
             return False
-        client = make_client(link)
+        client = await repo_sync.open_client(session, link)
         try:
             task = await repo_sync.apply_issue(
                 session, link, GitHubClient.issue(payload["issue"]), client
@@ -390,7 +505,7 @@ async def _gitlab(
                 "web_url": attrs.get("url"),
             }
         )
-        client = make_client(link)
+        client = await repo_sync.open_client(session, link)
         try:
             task = await repo_sync.apply_issue(session, link, issue, client)
         finally:

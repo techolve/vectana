@@ -420,6 +420,7 @@
       "departments": "Departments",
       "users": "Users",
       "invitations": "Invitations",
+      "connections": "Connections",
       "system": "System settings"
     }
   },
@@ -1037,6 +1038,25 @@
     "addItem": "Add installment",
     "sum": "Total {sum} / estimate {total}"
   },
+  "connections": {
+    "description": "Register a GitHub organization or personal account, or a GitLab server, once, and projects can link its repositories without entering a token. Tokens are stored encrypted and never shown again.",
+    "add": "Add a connection",
+    "empty": "No connections yet",
+    "connection": "Connection",
+    "scope": "Available to",
+    "scopeHint": "This company's project managers can link every repository the token can see (partner users cannot use it)",
+    "allCompanies": "Every company",
+    "links": "Linked repositories",
+    "ownerGithub": "Organization or personal account",
+    "ownerGitlab": "Group (optional)",
+    "ownerHintGithub": "Fine-grained tokens belong to one owner, so add a connection for each",
+    "ownerHintGitlab": "Empty: the whole server",
+    "tokenHintGithub": "Fine-grained token with this owner as the resource owner: Contents read, Issues read and write, Webhooks read and write (to register the webhook)",
+    "tokenHintGitlab": "A dedicated user's personal access token or a group access token with the api scope (Maintainer or above to register the webhook)",
+    "changeToken": "Change token",
+    "inUse": "Repositories linked through it must be unlinked first",
+    "confirmDelete": "Delete the connection {name}?"
+  },
   "repos": {
     "description": "Link a GitHub or GitLab (including self-hosted) repository to keep issues and tasks, and milestones and sprints, in step both ways. Lockfiles and SBOMs are imported on every push to the default branch and once a day.",
     "add": "Link a repository",
@@ -1082,7 +1102,14 @@
     "manualWebhookGithub": "The webhook could not be registered. Add it under the repository's Settings → Webhooks with this URL and secret (content type application/json; events: Pushes, Issues, Milestones, Pull requests).",
     "manualWebhookGitlab": "The webhook could not be registered. Add it under the project's Settings → Webhooks with this URL and secret token (triggers: push, issues, merge requests).",
     "webhookUrl": "Webhook URL",
-    "webhookSecret": "Secret"
+    "webhookSecret": "Secret",
+    "connection": "Connection",
+    "connectionHint": "Uses the connection an administrator registered; no token needed",
+    "ownToken": "Use a token for this repository only",
+    "ownTokenHint": "Enter a token that only this link uses",
+    "noConnections": "Once an administrator adds a connection under Organization → Connections, no token is needed here.",
+    "sharedConnection": "Shared connection",
+    "useConnection": "Switch to the shared connection ({name})"
   },
   "oauth": {
     "title": "{client} wants to access Vectana",

@@ -746,9 +746,23 @@ export type ImportResult = {
 };
 
 export type RepoProvider = "github" | "gitlab";
+export type RepoConnectionRef = {
+  id: string;
+  provider: RepoProvider;
+  base_url: string;
+  owner: string; // GitLab: "" = the whole server
+};
+export type RepoConnection = RepoConnectionRef & {
+  company_id: string | null; // null = every company
+  company_name: string | null;
+  link_count: number;
+  can_edit: boolean;
+  created_at: string;
+};
 export type RepoLink = {
   id: string;
   project_id: string;
+  connection_id: string | null; // null = the link has its own token
   provider: RepoProvider;
   base_url: string;
   repo: string;
