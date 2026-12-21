@@ -423,6 +423,32 @@ async def test_push_imports_and_removes_deleted_files(
     assert r.status_code == 200 and r.json()["files"] == [] and r.json()["removed_sources"] == 1
 
 
+async def test_unreadable_file_stays_on_the_link(
+    client: AsyncClient, org: Org, project: str, gh: FakeGitHub, session: AsyncSession
+) -> None:
+    """A file that cannot be read shows on the link until an import reads it,
+    even when issue syncs succeed in between."""
+    from app.services.repo import sync as repo_sync
+
+    link = await link_repo(client, org, project)
+    gh.files = {"package-lock.json": LOCK, "pnpm-lock.yaml": b"a: [\n"}
+    url = f"/api/repo-links/{link['id']}"
+    r = await client.post(f"{url}/import", headers=auth(org.group_admin))
+    assert r.status_code == 200
+    stored = await session.get(RepoLink, UUID(link["id"]))
+    assert stored is not None
+    await session.refresh(stored)
+    assert stored.last_error and stored.last_error.startswith("Could not import pnpm-lock.yaml: ")
+    await repo_sync.pull_issues(session, stored)
+    await session.refresh(stored)
+    assert stored.last_error and stored.last_error.startswith("Could not import ")
+
+    gh.files = {"package-lock.json": LOCK}
+    r = await client.post(f"{url}/import", headers=auth(org.group_admin))
+    await session.refresh(stored)
+    assert stored.last_error is None
+
+
 async def test_auto_security_task_opens_issue(
     client: AsyncClient, org: Org, project: str, gh: FakeGitHub, session: AsyncSession
 ) -> None:

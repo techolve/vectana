@@ -47,6 +47,50 @@ def test_pnpm_lock_v9_and_v6() -> None:
     assert lp("pnpm-lock.yaml", v6)[1] == [("lodash", "4.17.15")]
 
 
+def test_pnpm_lock_with_package_manager_document() -> None:
+    """pnpm 10+ writes pnpm itself in a document of its own first."""
+    content = """---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    configDependencies: {}
+    packageManagerDependencies:
+      pnpm:
+        specifier: 12.21.0
+        version: 12.21.0
+
+packages:
+
+  '@pnpm/exe.darwin-arm64@12.21.0':
+    resolution: {}
+
+  pnpm@12.21.0:
+    resolution: {}
+
+---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    devDependencies:
+      wrangler:
+        specifier: ^4.166.0
+        version: 4.166.0
+
+packages:
+
+  wrangler@4.166.0:
+    resolution: {}
+
+  'hono@4.9.1':
+    resolution: {}
+"""
+    assert lp("pnpm-lock.yaml", content)[1] == [("hono", "4.9.1"), ("wrangler", "4.166.0")]
+
+
 def test_uv_lock_skips_project_itself() -> None:
     content = """
 version = 1

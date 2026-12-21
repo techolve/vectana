@@ -104,8 +104,17 @@ async def record_error(session: AsyncSession, link: RepoLink, exc: Exception) ->
     await session.commit()
 
 
-async def _clear_error(session: AsyncSession, link: RepoLink) -> None:
-    if link.last_error:
+# Files the last import could not read. Only the next import clears it, so
+# a successful issue sync does not hide it.
+IMPORT_ERROR = "Could not import "
+
+
+def _import_error(failed: list[FileOutcome]) -> str:
+    return IMPORT_ERROR + "; ".join(f"{f.path}: {f.error}" for f in failed)
+
+
+async def _clear_error(session: AsyncSession, link: RepoLink, *, imports: bool = False) -> None:
+    if link.last_error and (imports or not link.last_error.startswith(IMPORT_ERROR)):
         link.last_error = None
         link.last_error_at = None
         session.add(link)
@@ -781,7 +790,13 @@ async def import_repo(session: AsyncSession, link: RepoLink) -> RepoImport:
 
     link.last_import_at = utcnow()
     link.last_import_sha = sha
-    await _clear_error(session, link)
+    failed = [f for f in outcome.files if f.error]
+    if failed:
+        logger.warning("Repository %s: %s", link.repo, _import_error(failed))
+        link.last_error = _import_error(failed)[:1000]
+        link.last_error_at = utcnow()
+    else:
+        await _clear_error(session, link, imports=True)
     session.add(link)
     await session.commit()
     if gone:
