@@ -37,7 +37,7 @@ export const taskTools = [
     name: "list_my_tasks",
     title: "List my tasks",
     description:
-      "Tasks across all projects, overdue and nearest due first: assigned to the user (mine), in the projects they belong to (team), or unassigned there.",
+      "Tasks across all projects, overdue and nearest due first: assigned to the user (mine), in the projects they belong to (team), or unassigned there. Projects on hold or lost are left out.",
     input: {
       scope: z.enum(["mine", "team", "unassigned"]).default("mine"),
       open: z.boolean().default(true).describe("Only tasks that are not done"),

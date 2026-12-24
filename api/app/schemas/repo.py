@@ -94,7 +94,8 @@ class RepoLinkOut(BaseModel):
     import_paths: list[str]
     webhook_url: str
     webhook_registered: bool
-    # Only for project managers (to register the webhook by hand).
+    # Only for project managers, and only while the webhook is not registered
+    # (to register it by hand).
     webhook_secret: str | None
     last_import_at: datetime | None
     last_import_sha: str | None

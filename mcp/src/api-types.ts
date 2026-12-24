@@ -752,7 +752,7 @@ export interface paths {
         /**
          * タスク一覧（全プロジェクト）
          * @description Tasks across the projects the caller can see. Overdue and nearest due
-         *     first.
+         *     first. Archived projects (保留・失注) are left out.
          */
         get: operations["list_tasks_api_tasks_get"];
         put?: never;
@@ -1477,6 +1477,27 @@ export interface paths {
         head?: never;
         /** リポジトリ連携の更新 */
         patch: operations["update_link_api_repo_links__link_id__patch"];
+        trace?: never;
+    };
+    "/api/repo-links/{link_id}/rotate-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Webhook シークレットの再発行
+         * @description Replaces the webhook secret, here and at the provider. A webhook that was
+         *     registered by hand has to be given the new secret by hand too.
+         */
+        post: operations["rotate_secret_api_repo_links__link_id__rotate_secret_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/repo-links/{link_id}/import": {
@@ -7704,7 +7725,7 @@ export interface operations {
         parameters: {
             query?: {
                 project_id?: string | null;
-                /** @description カンマ区切りで複数指定可（例: open,ack）。空で全件 */
+                /** @description カンマ区切りで複数指定可（例: open,ack）。空で全件。省略時は open（overdue=true なら open,ack） */
                 status?: string | null;
                 severity?: components["schemas"]["Severity"] | null;
                 /** @description me / none / ユーザーID */
@@ -8106,6 +8127,37 @@ export interface operations {
                 "application/json": components["schemas"]["RepoLinkUpdate"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoLinkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_secret_api_repo_links__link_id__rotate_secret_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

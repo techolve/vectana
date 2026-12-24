@@ -346,6 +346,7 @@ async def test_overdue_matches_across_screens(
     matches = {m.vuln_id: m for m in (await session.exec(select(VulnMatch))).all()}
     matches["GHSA-HIGH-31"].due_date = TODAY + timedelta(days=14)
     matches["GHSA-MEDIUM-90"].due_date = TODAY - timedelta(days=2)
+    matches["GHSA-MEDIUM-90"].status = "ack"  # counted, so the default list shows it too
     session.add_all(matches.values())
     await session.commit()
 
@@ -357,6 +358,10 @@ async def test_overdue_matches_across_screens(
                 "/api/vulnerabilities", params={"status": "", "overdue": "true"}, headers=h
             )
         ).json()
+        default = (
+            await client.get("/api/vulnerabilities", params={"overdue": "true"}, headers=h)
+        ).json()
+        assert default == listed
         dash = (await client.get("/api/dashboard", headers=h)).json()
         expected = {i["vuln_id"] for i in org_view["overdue"]}
         assert {m["vuln_id"] for m in listed} == expected, user.email
