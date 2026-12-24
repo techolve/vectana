@@ -78,7 +78,11 @@ function VulnerabilityList() {
         />
         <OptionSelect
           value={overdue}
-          onValueChange={setOverdue}
+          onValueChange={(v) => {
+            setOverdue(v);
+            // Acknowledged hits can be overdue too; "open" alone would hide them.
+            if (v && status === "open") setStatus("open,ack");
+          }}
           options={[
             { value: "", label: t("vulns.anyDueDate") },
             { value: "true", label: t("triage.overdue") },

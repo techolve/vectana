@@ -90,6 +90,11 @@ class FakeGitHub:
                 return httpx.Response(404, json={"message": "Not Found"})
             self.hooks[7] = data
             return httpx.Response(201, json={"id": 7})
+        if m := re.fullmatch(r"/repos/o/r/hooks/(\d+)/config", path):
+            if self.fail_hooks:
+                return httpx.Response(404, json={"message": "Not Found"})
+            self.hooks[int(m.group(1))]["config"].update(data)
+            return httpx.Response(200, json=data)
         if m := re.fullmatch(r"/repos/o/r/hooks/(\d+)", path):
             self.hooks.pop(int(m.group(1)), None)
             return httpx.Response(204)
@@ -189,9 +194,10 @@ async def milestone(session: AsyncSession, sprint_id: UUID, link: dict[str, Any]
     return row.milestone_number if row else None
 
 
-def signed(link: dict[str, Any], event: str, payload: dict[str, Any]) -> dict[str, Any]:
+def signed(gh: FakeGitHub, event: str, payload: dict[str, Any]) -> dict[str, Any]:
     raw = json.dumps(payload).encode()
-    digest = hmac.new(link["webhook_secret"].encode(), raw, hashlib.sha256).hexdigest()
+    secret = gh.hooks[7]["config"]["secret"]
+    digest = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
     return {
         "content": raw,
         "headers": {
@@ -208,6 +214,10 @@ async def test_link_registers_webhook_and_imports(
     gh.issues[1] = gh._issue(1, {"title": "既存の Issue", "labels": ["priority: high"]})
     link = await link_repo(client, org, project)
     assert link["webhook_registered"] and link["default_branch"] == "main"
+    # Registered automatically: not even managers get the secret back.
+    assert link["webhook_secret"] is None
+    r = await client.get(f"/api/projects/{project}/repo-links", headers=auth(org.group_admin))
+    assert r.json()[0]["webhook_secret"] is None
     assert link["html_url"] == "https://github.com/o/r"
     assert gh.hooks[7]["config"]["url"].endswith(f"/api/repo-hooks/{link['id']}")
     stored = await session.get(RepoLink, UUID(link["id"]))
@@ -255,6 +265,36 @@ async def test_bad_token_and_webhook_failure(
     assert not link["webhook_registered"]
     assert link["last_error"].startswith("Webhook not registered")
     assert link["webhook_secret"]  # shown so it can be registered by hand
+
+    # By hand means reissuing only changes our side, and shows the new one.
+    r = await client.post(
+        f"/api/repo-links/{link['id']}/rotate-secret", headers=auth(org.group_admin)
+    )
+    assert r.status_code == 200
+    assert r.json()["webhook_secret"] not in (None, link["webhook_secret"])
+
+
+async def test_rotate_webhook_secret(
+    client: AsyncClient, org: Org, project: str, gh: FakeGitHub
+) -> None:
+    link = await link_repo(client, org, project)
+    hook, rotate = f"/api/repo-hooks/{link['id']}", f"/api/repo-links/{link['id']}/rotate-secret"
+    payload = {"ref": "refs/heads/feature"}
+    before = signed(gh, "push", payload)
+    assert (await client.post(hook, **before)).status_code == 200
+
+    assert (await client.post(rotate, headers=auth(org.member))).status_code == 403
+
+    # The provider refused: both sides keep the old secret.
+    gh.fail_hooks = True
+    assert (await client.post(rotate, headers=auth(org.group_admin))).status_code == 502
+    assert (await client.post(hook, **before)).status_code == 200
+
+    gh.fail_hooks = False
+    r = await client.post(rotate, headers=auth(org.group_admin))
+    assert r.status_code == 200 and r.json()["webhook_secret"] is None
+    assert (await client.post(hook, **before)).status_code == 401
+    assert (await client.post(hook, **signed(gh, "push", payload))).status_code == 200
 
 
 async def test_task_changes_reach_the_issue(
@@ -351,7 +391,7 @@ async def test_issue_webhook(
         "assignees": [{"login": "MEMBER-GH"}],
         "milestone": {"number": 50, "title": "v1.0", "state": "open"},
     }
-    r = await client.post(url, **signed(link, "issues", {"action": "opened", "issue": issue}))
+    r = await client.post(url, **signed(gh, "issues", {"action": "opened", "issue": issue}))
     assert r.status_code == 200 and r.json()["handled"], r.text
     task = (await session.exec(select(Task).where(Task.issue_number == 42))).one()
     assert (task.title, task.kind, task.priority) == ("検索が遅い", "other", "low")
@@ -362,7 +402,7 @@ async def test_issue_webhook(
 
     # Closing the issue completes the task; an unknown assignee leaves it alone.
     issue |= {"state": "closed", "assignees": [{"login": "stranger"}], "title": "検索を速く"}
-    r = await client.post(url, **signed(link, "issues", {"action": "closed", "issue": issue}))
+    r = await client.post(url, **signed(gh, "issues", {"action": "closed", "issue": issue}))
     await session.refresh(task)
     assert task.status == "done" and task.title == "検索を速く"
     assert task.assignee_id == org.member.id
@@ -373,7 +413,7 @@ async def test_issue_webhook(
     )
     mine = r.json()
     echo = gh.issues[mine["issue_number"]] | {"number": 99}
-    await client.post(url, **signed(link, "issues", {"action": "opened", "issue": echo}))
+    await client.post(url, **signed(gh, "issues", {"action": "opened", "issue": echo}))
     count = len((await session.exec(select(Task).where(Task.title == "API"))).all())
     assert count == 1
 
@@ -390,7 +430,7 @@ async def test_merged_pull_request_completes_tasks(
         "action": "closed",
         "pull_request": {"merged": True, "title": "Fix", "body": f"Closes #{task['issue_number']}"},
     }
-    r = await client.post(f"/api/repo-hooks/{link['id']}", **signed(link, "pull_request", payload))
+    r = await client.post(f"/api/repo-hooks/{link['id']}", **signed(gh, "pull_request", payload))
     assert r.json()["handled"]
     row = await session.get(Task, UUID(task["id"]))
     assert row is not None and row.status == "done"
@@ -402,11 +442,11 @@ async def test_push_imports_and_removes_deleted_files(
     link = await link_repo(client, org, project)
     gh.files = {"web/package-lock.json": LOCK}
     r = await client.post(
-        f"/api/repo-hooks/{link['id']}", **signed(link, "push", {"ref": "refs/heads/feature"})
+        f"/api/repo-hooks/{link['id']}", **signed(gh, "push", {"ref": "refs/heads/feature"})
     )
     assert not r.json()["handled"]
     r = await client.post(
-        f"/api/repo-hooks/{link['id']}", **signed(link, "push", {"ref": "refs/heads/main"})
+        f"/api/repo-hooks/{link['id']}", **signed(gh, "push", {"ref": "refs/heads/main"})
     )
     assert r.json()["handled"]
     pkgs = (await session.exec(select(Package).where(Package.project_id == UUID(project)))).all()
@@ -473,11 +513,14 @@ async def test_auto_security_task_opens_issue(
 async def test_gitlab_issue_hook(
     client: AsyncClient, org: Org, project: str, session: AsyncSession
 ) -> None:
+    tokens: list[str] = []
+
     def handle(request: httpx.Request) -> httpx.Response:
         assert request.url.host == "git.example.com"
         if request.url.raw_path == b"/api/v4/projects/grp%2Fapp":
             return httpx.Response(200, json={"default_branch": "main"})
-        if request.url.path.endswith("/hooks"):
+        if request.url.path.endswith(("/hooks", "/hooks/3")):
+            tokens.append(json.loads(request.content)["token"])
             return httpx.Response(201, json={"id": 3})
         return httpx.Response(404, json={"message": "404 Not Found"})
 
@@ -498,6 +541,11 @@ async def test_gitlab_issue_hook(
         assert r.status_code == 201, r.text
         link = r.json()
         assert link["html_url"] == "https://git.example.com/grp/app"
+        r = await client.post(
+            f"/api/repo-links/{link['id']}/rotate-secret", headers=auth(org.group_admin)
+        )
+        assert r.status_code == 200, r.text
+        assert len(tokens) == 2 and tokens[0] != tokens[1]
         payload = {
             "object_kind": "issue",
             "object_attributes": {
@@ -518,7 +566,7 @@ async def test_gitlab_issue_hook(
         r = await client.post(
             url,
             json=payload,
-            headers={"x-gitlab-event": "Issue Hook", "x-gitlab-token": link["webhook_secret"]},
+            headers={"x-gitlab-event": "Issue Hook", "x-gitlab-token": tokens[-1]},
         )
         assert r.status_code == 200 and r.json()["handled"], r.text
     finally:
@@ -697,11 +745,11 @@ async def test_sprint_milestone_in_each_repository(
     # Same-named milestones of different repositories are one sprint.
     r2.milestones[90] = {"number": 90, "title": "Sprint 2", "state": "open", "due_on": None}
     gh.milestones[91] = {"number": 91, "title": "Sprint 2", "state": "open", "due_on": None}
-    for link, num in ((second, 90), (first, 91)):
+    for link, fake, num in ((second, r2, 90), (first, gh, 91)):
         r = await client.post(
             f"/api/repo-hooks/{link['id']}",
             **signed(
-                link,
+                fake,
                 "milestone",
                 {
                     "action": "created",

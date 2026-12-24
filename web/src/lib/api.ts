@@ -773,7 +773,7 @@ export type RepoLink = {
   import_paths: string[];
   webhook_url: string;
   webhook_registered: boolean;
-  webhook_secret: string | null; // project managers only
+  webhook_secret: string | null; // managers only, while the webhook is not registered
   last_import_at: string | null;
   last_import_sha: string | null;
   last_event_at: string | null;

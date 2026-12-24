@@ -11,6 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.models.base import utcnow
 from app.models.eol import EolFinding, EolStatus, Runtime
 from app.models.package import Package, VulnMatch
+from app.models.project import Project
 from app.models.task import Task
 from app.services import tasks as security_tasks
 from tests.conftest import Org, auth, make_project
@@ -151,6 +152,30 @@ async def test_hidden_project_tasks_are_404(client: AsyncClient, org: Org, proje
     assert r.status_code == 404
     r = await client.get("/api/tasks?scope=team", headers=auth(org.affiliate_admin))
     assert r.json() == []
+
+
+async def test_archived_projects_leave_the_task_list(
+    client: AsyncClient, session: AsyncSession, org: Org, project: str
+) -> None:
+    h = auth(org.member)
+    r = await client.post(
+        f"/api/projects/{project}/tasks",
+        json={"title": "a", "assignee_id": str(org.member.id), "due_date": "2000-01-01"},
+        headers=h,
+    )
+    assert r.status_code == 201
+    row = await session.get(Project, UUID(project))
+    assert row is not None
+    for status, count in (("on_hold", 0), ("lost", 0), ("development", 1)):
+        row.status = status
+        session.add(row)
+        await session.commit()
+        for scope in ("mine", "team"):
+            r = await client.get(f"/api/tasks?scope={scope}", headers=h)
+            assert len(r.json()) == count, (status, scope)
+        # Still there on the project's own page.
+        r = await client.get(f"/api/projects/{project}/tasks", headers=h)
+        assert len(r.json()) == 1
 
 
 async def test_security_tasks_are_created_linked_and_completed(

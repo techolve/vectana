@@ -2,6 +2,14 @@ import { z } from "zod";
 
 import { apiEnum, defineTool, given, id, type Schemas } from "./define.ts";
 
+type RepoLink = Schemas["RepoLinkOut"];
+
+/** The webhook secret must not reach a conversation. The web app shows it when
+ * a webhook has to be registered by hand. */
+function withoutSecret({ webhook_secret: _, ...link }: RepoLink) {
+  return link;
+}
+
 export const repoTools = [
   defineTool({
     name: "list_repo_connections",
@@ -39,15 +47,17 @@ export const repoTools = [
       import_paths: z.array(z.string()).max(50).optional().describe("Globs of files to import. Default: everywhere"),
       register_webhook: z.boolean().optional().describe("Register the webhook (default true)"),
     },
-    run: ({ project_id, ...body }, c) => c.post(`/api/projects/${project_id}/repo-links`, given(body)),
+    run: async ({ project_id, ...body }, c) =>
+      withoutSecret((await c.post(`/api/projects/${project_id}/repo-links`, given(body))) as RepoLink),
   }),
   defineTool({
     name: "list_repo_links",
     title: "List linked repositories",
     description:
-      "GitHub / GitLab repositories linked to a project: default branch, whether issues sync, the last import and the last error.",
+      "GitHub / GitLab repositories linked to a project: default branch, whether issues sync, the last import and the last error. When webhook_registered is false, a manager finds the secret to register it by hand in the web app.",
     input: { project_id: id("Project") },
-    run: ({ project_id }, c) => c.get(`/api/projects/${project_id}/repo-links`),
+    run: async ({ project_id }, c) =>
+      ((await c.get(`/api/projects/${project_id}/repo-links`)) as RepoLink[]).map(withoutSecret),
   }),
   defineTool({
     name: "import_from_repo",

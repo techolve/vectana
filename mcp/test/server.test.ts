@@ -106,6 +106,22 @@ test("links a repository without a token", async () => {
   assert.deepEqual(calls[0]!.body, { repo: "acme/portal", provider: "github", sync_issues: false, security_issues: false });
 });
 
+test("keeps the webhook secret out of the results", async () => {
+  const link = { id: "l", repo: "acme/portal", webhook_registered: false, webhook_secret: "s3cret" };
+  const { client } = await connect({}, (c) => Response.json(c.method === "GET" ? [link] : link));
+  const listed = text(await client.callTool({ name: "list_repo_links", arguments: { project_id: PROJECT } }));
+  const created = text(
+    await client.callTool({
+      name: "create_repo_link",
+      arguments: { project_id: PROJECT, repo: "acme/portal", sync_issues: false, security_issues: false },
+    }),
+  );
+  for (const out of [listed, created]) {
+    assert.match(out, /acme\/portal/);
+    assert.doesNotMatch(out, /s3cret|webhook_secret/);
+  }
+});
+
 test("rejects bad arguments before calling the API", async () => {
   const { client, calls } = await connect();
   const result = await client.callTool({

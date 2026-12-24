@@ -23,15 +23,15 @@ export const vulnerabilityTools = [
       project_id: id("Project").optional(),
       status: z
         .array(apiEnum<Schemas["MatchStatus"]>()(["open", "ack", "ignored"]))
-        .default(["open"])
-        .describe("Statuses to include; empty for all. Default: open"),
+        .optional()
+        .describe("Statuses to include; empty for all. Default: open, or open and ack with overdue"),
       severity: severity.optional().describe("Only this severity"),
       assignee: z.string().optional().describe('"me", "none" (unassigned) or a user ID'),
       overdue: z.boolean().default(false).describe("Only unresolved hits past their due date"),
       limit: z.number().int().min(1).max(1000).default(100),
     },
     run: ({ status, ...rest }, c) =>
-      c.get("/api/vulnerabilities", { ...rest, status: status.join(",") }),
+      c.get("/api/vulnerabilities", { ...rest, status: status?.join(",") }),
   }),
   defineTool({
     name: "get_vulnerability",

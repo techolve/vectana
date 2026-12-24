@@ -95,7 +95,8 @@ def _out(link: RepoLink, manager: bool) -> RepoLinkOut:
         import_paths=list(link.import_paths or []),
         webhook_url=webhook_url(link),
         webhook_registered=link.webhook_id is not None,
-        webhook_secret=link.webhook_secret if manager else None,
+        # Vectana registered the webhook itself: nobody needs to see the secret.
+        webhook_secret=link.webhook_secret if manager and link.webhook_id is None else None,
         last_import_at=link.last_import_at,
         last_import_sha=link.last_import_sha,
         last_event_at=link.last_event_at,
@@ -375,6 +376,34 @@ async def delete_link(link_id: UUID, actor: CurrentActor, session: Session) -> N
             logger.warning("Could not remove the webhook of %s: %s", link.repo, exc)
     await session.delete(link)
     await session.commit()
+
+
+@router.post(
+    "/repo-links/{link_id}/rotate-secret",
+    response_model=RepoLinkOut,
+    summary="Webhook シークレットの再発行",
+)
+async def rotate_secret(link_id: UUID, actor: CurrentActor, session: Session) -> RepoLinkOut:
+    """Replaces the webhook secret, here and at the provider. A webhook that was
+    registered by hand has to be given the new secret by hand too."""
+    link = await _manage_link(link_id, actor, session)
+    secret = secrets.new_webhook_secret()
+    if link.webhook_id:
+        try:
+            client = await repo_sync.open_client(session, link)
+            try:
+                await client.update_webhook(link.webhook_id, webhook_url(link), secret)
+            finally:
+                await client.aclose()
+        except RepoError as exc:
+            # The provider still signs with the old secret, so keep it.
+            raise HTTPException(
+                status.HTTP_502_BAD_GATEWAY, f"Could not update the webhook: {exc}"
+            ) from exc
+    link.webhook_secret = secret
+    session.add(link)
+    await session.commit()
+    return _out(link, True)
 
 
 @router.post("/repo-links/{link_id}/import", response_model=RepoImportOut, summary="今すぐ取り込む")

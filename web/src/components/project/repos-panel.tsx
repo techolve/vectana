@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DownloadIcon, ExternalLinkIcon, GitBranchIcon, KeyRoundIcon, Link2Icon, ListTodoIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { DownloadIcon, ExternalLinkIcon, GitBranchIcon, KeyRoundIcon, Link2Icon, ListTodoIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -287,6 +287,17 @@ function RepoCard({
     }
   }
 
+  async function rotateSecret() {
+    if (!confirm(t(link.webhook_registered ? "confirmRotate" : "confirmRotateManual", { repo: link.repo }))) return;
+    try {
+      await api(`/repo-links/${link.id}/rotate-secret`, { method: "POST" });
+      toast.success(t("rotated"));
+      onChanged();
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  }
+
   async function remove() {
     if (!confirm(t("confirmDelete", { repo: link.repo }))) return;
     try {
@@ -418,6 +429,11 @@ function RepoCard({
               ))}
             </div>
           )}
+          <div>
+            <Button variant="ghost" size="sm" onClick={rotateSecret}>
+              <RefreshCwIcon /> {t("rotateSecret")}
+            </Button>
+          </div>
           {!link.webhook_registered && link.webhook_secret && (
             <div className="grid gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
               <p className="text-xs">{t(link.provider === "github" ? "manualWebhookGithub" : "manualWebhookGitlab")}</p>

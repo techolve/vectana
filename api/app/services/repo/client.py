@@ -78,6 +78,7 @@ class RepoClient(Protocol):
     async def create_milestone(self, m: Milestone) -> Milestone: ...
     async def update_milestone(self, m: Milestone) -> Milestone: ...
     async def create_webhook(self, url: str, secret: str) -> str: ...
+    async def update_webhook(self, hook_id: str, url: str, secret: str) -> None: ...
     async def delete_webhook(self, hook_id: str) -> None: ...
     async def aclose(self) -> None: ...
 
@@ -261,6 +262,13 @@ class GitHubClient(_Base):
         )
         return str(d["id"])
 
+    async def update_webhook(self, hook_id: str, url: str, secret: str) -> None:
+        await self._call(
+            "PATCH",
+            f"{self.r}/hooks/{hook_id}/config",
+            json={"url": url, "content_type": "json", "secret": secret},
+        )
+
     async def delete_webhook(self, hook_id: str) -> None:
         await self._call("DELETE", f"{self.r}/hooks/{hook_id}")
 
@@ -430,6 +438,9 @@ class GitLabClient(_Base):
             },
         )
         return str(d["id"])
+
+    async def update_webhook(self, hook_id: str, url: str, secret: str) -> None:
+        await self._call("PUT", f"{self.p}/hooks/{hook_id}", json={"url": url, "token": secret})
 
     async def delete_webhook(self, hook_id: str) -> None:
         await self._call("DELETE", f"{self.p}/hooks/{hook_id}")

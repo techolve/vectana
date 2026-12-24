@@ -24,7 +24,7 @@ from app.core.database import get_session
 from app.models.base import utcnow
 from app.models.eol import EolFinding
 from app.models.package import Package, VulnMatch
-from app.models.project import Project, ProjectMember
+from app.models.project import ARCHIVED_STATUSES, Project, ProjectMember
 from app.models.repo import RepoLink
 from app.models.task import Sprint, SprintStatus, Task, TaskKind, TaskStatus
 from app.routers.vulnerability import _check_assignee, upgrade_out
@@ -189,11 +189,11 @@ async def list_tasks(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[TaskOut]:
     """Tasks across the projects the caller can see. Overdue and nearest due
-    first."""
+    first. Archived projects (保留・失注) are left out."""
     query = (
         select(Task)
         .join(Project, col(Project.id) == col(Task.project_id))
-        .where(visible_projects_clause(actor))
+        .where(visible_projects_clause(actor), col(Project.status).not_in(ARCHIVED_STATUSES))
     )
     if scope == "mine":
         query = query.where(Task.assignee_id == actor.user.id)
