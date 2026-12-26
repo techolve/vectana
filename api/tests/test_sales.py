@@ -138,6 +138,30 @@ async def test_status_changes_need_sales_except_delivery(client: AsyncClient, or
     assert r.json()["archived"] and r.json()["lost_reason"] == "先方内製"
 
 
+async def test_project_owner_completes_and_reopens(client: AsyncClient, org: Org) -> None:
+    p = await make_project(client, org.group_admin, "完了")
+    await client.post(
+        f"/api/projects/{p['id']}/members",
+        json={"user_id": str(org.member.id), "role": "owner"},
+        headers=auth(org.group_admin),
+    )
+    r = await client.patch(
+        f"/api/projects/{p['id']}", json={"status": "completed"}, headers=auth(org.member)
+    )
+    assert r.status_code == 200
+    done = r.json()
+    assert done["status"] == "completed" and done["archived"] and not done["is_deal"]
+    # Reopened into delivery by the owner too, but not back into a deal stage.
+    r = await client.patch(
+        f"/api/projects/{p['id']}", json={"status": "negotiation"}, headers=auth(org.member)
+    )
+    assert r.status_code == 403
+    r = await client.patch(
+        f"/api/projects/{p['id']}", json={"status": "development"}, headers=auth(org.member)
+    )
+    assert r.status_code == 200 and not r.json()["archived"]
+
+
 async def test_estimates_and_money_visibility(
     client: AsyncClient, session: AsyncSession, org: Org
 ) -> None:

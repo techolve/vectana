@@ -8,7 +8,8 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import {
   api,
-  DELIVERY_STATUSES,
+  MANAGED_STATUSES,
+  PROJECT_STATUSES,
   yen,
   type Customer,
   type Project,
@@ -194,11 +195,11 @@ function EditProjectDialog({
   const [lostReason, setLostReason] = useState(project.lost_reason ?? "");
   const [competitor, setCompetitor] = useState(project.competitor ?? "");
 
-  // Without sales rights, only moves between delivery statuses are allowed.
+  // Without sales rights, only moves between delivery statuses and 完了 are allowed.
   const statuses: ProjectStatus[] = selling
-    ? ["inquiry", "proposal", "negotiation", "won", "development", "maintenance", "on_hold", "lost"]
-    : project.status && DELIVERY_STATUSES.includes(project.status)
-      ? DELIVERY_STATUSES
+    ? PROJECT_STATUSES
+    : project.status && MANAGED_STATUSES.includes(project.status)
+      ? MANAGED_STATUSES
       : [];
 
   async function save(e: React.FormEvent) {

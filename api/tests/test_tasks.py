@@ -166,7 +166,7 @@ async def test_archived_projects_leave_the_task_list(
     assert r.status_code == 201
     row = await session.get(Project, UUID(project))
     assert row is not None
-    for status, count in (("on_hold", 0), ("lost", 0), ("development", 1)):
+    for status, count in (("on_hold", 0), ("lost", 0), ("completed", 0), ("development", 1)):
         row.status = status
         session.add(row)
         await session.commit()

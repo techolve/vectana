@@ -23,6 +23,7 @@ class ProjectStatus(StrEnum):
     maintenance = "maintenance"  # 運用・保守
     on_hold = "on_hold"  # 保留
     lost = "lost"  # 失注
+    completed = "completed"  # 完了
 
 
 # Statuses that mean the work has been ordered (or, for an internal project,
@@ -31,7 +32,10 @@ DELIVERY_STATUSES = frozenset(
     {ProjectStatus.won, ProjectStatus.development, ProjectStatus.maintenance}
 )
 # Kept out of the normal lists (the 終了 tab).
-ARCHIVED_STATUSES = frozenset({ProjectStatus.on_hold, ProjectStatus.lost})
+ARCHIVED_STATUSES = frozenset({ProjectStatus.on_hold, ProjectStatus.lost, ProjectStatus.completed})
+# Statuses a project manager moves between without sales rights: delivery,
+# and closing the finished work (完了) or reopening it.
+MANAGED_STATUSES = DELIVERY_STATUSES | {ProjectStatus.completed}
 
 
 class ProjectMethod(StrEnum):
