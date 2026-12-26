@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-26
+
+### Added
+
+- Project status `completed` (完了) for finished work. Like on hold and lost it is archived (the closed tab, kept out of the cross-project task list, pins, the command palette and the timesheet). Project managers move between delivery and completed without sales rights; the stage card gets "Mark completed" and "Reopen the work" (#36)
+
+### Fixed
+
+- Tasks of projects on hold or lost no longer appear in the cross-project task list (dashboard and MCP `list_my_tasks`) (#33)
+- Listing overdue vulnerabilities includes acknowledged hits, as the dashboard count does (#33)
+
+### Security
+
+- Webhook secrets are returned only while the webhook has to be registered by hand, and never through MCP; a new action rotates the secret here and at the provider (#33)
+
 ## [1.5.1] - 2026-12-22
 
 ### Fixed

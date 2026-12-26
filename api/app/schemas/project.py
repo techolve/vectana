@@ -73,7 +73,7 @@ class ProjectOut(BaseModel):
     created_at: datetime
     method: str
     security_threshold: str = Severity.HIGH
-    archived: bool = False  # 保留・失注
+    archived: bool = False  # 保留・失注・完了
     # A deal (not ordered yet). Shown to everyone who can see the project.
     is_deal: bool = False
     manager: UserBrief | None = None

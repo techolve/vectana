@@ -14,6 +14,7 @@ const STATUS_STYLE: Record<ProjectStatus, string> = {
   maintenance: "bg-teal-500/15 text-teal-700 dark:text-teal-300",
   on_hold: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
   lost: "bg-muted text-muted-foreground",
+  completed: "bg-emerald-500/10 text-emerald-800 dark:text-emerald-200",
 };
 
 export function ProjectStatusBadge({ status }: { status: ProjectStatus | null }) {

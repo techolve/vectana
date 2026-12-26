@@ -189,7 +189,7 @@ async def list_tasks(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[TaskOut]:
     """Tasks across the projects the caller can see. Overdue and nearest due
-    first. Archived projects (保留・失注) are left out."""
+    first. Archived projects (保留・失注・完了) are left out."""
     query = (
         select(Task)
         .join(Project, col(Project.id) == col(Task.project_id))

@@ -200,7 +200,8 @@ export type ProjectStatus =
   | "development"
   | "maintenance"
   | "on_hold"
-  | "lost";
+  | "lost"
+  | "completed";
 export const PROJECT_STATUSES: ProjectStatus[] = [
   "inquiry",
   "proposal",
@@ -210,9 +211,13 @@ export const PROJECT_STATUSES: ProjectStatus[] = [
   "maintenance",
   "on_hold",
   "lost",
+  "completed",
 ];
 export const SALES_STATUSES: ProjectStatus[] = ["inquiry", "proposal", "negotiation"];
 export const DELIVERY_STATUSES: ProjectStatus[] = ["won", "development", "maintenance"];
+/** What a project manager moves between without sales rights: delivery, and 完了. */
+export const MANAGED_STATUSES: ProjectStatus[] = [...DELIVERY_STATUSES, "completed"];
+export const ARCHIVED_STATUSES: ProjectStatus[] = ["on_hold", "lost", "completed"];
 export type ProjectMethod = "waterfall" | "scrum";
 /** Tabs of the project list. */
 export type ProjectTab = "sales" | "active" | "maintenance" | "closed";

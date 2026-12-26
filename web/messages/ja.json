@@ -88,7 +88,8 @@
       "development": "開発中",
       "maintenance": "運用・保守",
       "on_hold": "保留",
-      "lost": "失注"
+      "lost": "失注",
+      "completed": "完了"
     },
     "method": {
       "waterfall": "ウォーターフォール（ガント）",
@@ -1171,6 +1172,7 @@
   },
   "stage": {
     "title": "段階",
+    "complete": "完了にする",
     "hold": "保留にする",
     "lose": "失注にする",
     "loseHint": "理由を残しておくと、あとで振り返れます。",
@@ -1180,9 +1182,11 @@
     "go": "{stage}に進める",
     "moved": "「{stage}」にしました",
     "reopen": "商談を再開する",
+    "reopenWork": "作業を再開する",
     "archived": {
       "on_hold": "保留中です",
-      "lost": "失注しました"
+      "lost": "失注しました",
+      "completed": "完了しました"
     },
     "hint": {
       "proposal": "提案書や見積を作りはじめる段階です。",

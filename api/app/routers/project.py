@@ -36,6 +36,7 @@ from app.models.package import MatchStatus, Package, VulnMatch
 from app.models.project import (
     ARCHIVED_STATUSES,
     DELIVERY_STATUSES,
+    MANAGED_STATUSES,
     Project,
     ProjectMember,
     ProjectRole,
@@ -262,7 +263,7 @@ async def list_projects(
     session: Session,
     customer_id: Annotated[UUID | None, Query()] = None,
 ) -> list[ProjectOut]:
-    """Every visible project, archived (保留・失注) ones included; the web app
+    """Every visible project, archived (保留・失注・完了) ones included; the web app
     splits them into tabs."""
     query = select(Project).where(visible_projects_clause(actor)).order_by(Project.name)
     if customer_id is not None:
@@ -368,7 +369,8 @@ async def update_project(
     project_id: UUID, body: ProjectUpdate, actor: CurrentActor, session: Session
 ) -> ProjectOut:
     """Project managers edit delivery fields; status and the deal fields need
-    sales (or admin) rights, except moving between delivery statuses."""
+    sales (or admin) rights, except moving between delivery statuses and
+    完了 (completed)."""
     project = await session.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
@@ -379,7 +381,7 @@ async def update_project(
     selling = actor.can_sell(project.company_id)
     status_change = body.status is not None and body.status != project.status
     delivery_move = (
-        status_change and project.status in DELIVERY_STATUSES and body.status in DELIVERY_STATUSES
+        status_change and project.status in MANAGED_STATUSES and body.status in MANAGED_STATUSES
     )
     needs_sales = bool(SALES_FIELDS & fields.keys()) or (status_change and not delivery_move)
     other = fields.keys() - SALES_FIELDS - {"status"}

@@ -390,7 +390,7 @@ export interface paths {
         };
         /**
          * プロジェクト一覧
-         * @description Every visible project, archived (保留・失注) ones included; the web app
+         * @description Every visible project, archived (保留・失注・完了) ones included; the web app
          *     splits them into tabs.
          */
         get: operations["list_projects_api_projects_get"];
@@ -421,7 +421,8 @@ export interface paths {
         /**
          * プロジェクトの更新
          * @description Project managers edit delivery fields; status and the deal fields need
-         *     sales (or admin) rights, except moving between delivery statuses.
+         *     sales (or admin) rights, except moving between delivery statuses and
+         *     完了 (completed).
          */
         patch: operations["update_project_api_projects__project_id__patch"];
         trace?: never;
@@ -752,7 +753,7 @@ export interface paths {
         /**
          * タスク一覧（全プロジェクト）
          * @description Tasks across the projects the caller can see. Overdue and nearest due
-         *     first. Archived projects (保留・失注) are left out.
+         *     first. Archived projects (保留・失注・完了) are left out.
          */
         get: operations["list_tasks_api_tasks_get"];
         put?: never;
@@ -3402,7 +3403,7 @@ export interface components {
          * ProjectStatus
          * @enum {string}
          */
-        ProjectStatus: "inquiry" | "proposal" | "negotiation" | "won" | "development" | "maintenance" | "on_hold" | "lost";
+        ProjectStatus: "inquiry" | "proposal" | "negotiation" | "won" | "development" | "maintenance" | "on_hold" | "lost" | "completed";
         /** ProjectUpdate */
         ProjectUpdate: {
             /** Name */

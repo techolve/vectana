@@ -88,7 +88,8 @@
       "development": "In development",
       "maintenance": "Maintenance",
       "on_hold": "On hold",
-      "lost": "Lost"
+      "lost": "Lost",
+      "completed": "Completed"
     },
     "method": {
       "waterfall": "Waterfall (Gantt)",
@@ -1171,6 +1172,7 @@
   },
   "stage": {
     "title": "Stage",
+    "complete": "Mark completed",
     "hold": "Put on hold",
     "lose": "Mark as lost",
     "loseHint": "Keep a reason so you can look back later.",
@@ -1180,9 +1182,11 @@
     "go": "Move to {stage}",
     "moved": "Moved to \"{stage}\"",
     "reopen": "Reopen the deal",
+    "reopenWork": "Reopen the work",
     "archived": {
       "on_hold": "On hold",
-      "lost": "Lost"
+      "lost": "Lost",
+      "completed": "Completed"
     },
     "hint": {
       "proposal": "Start on the proposal and estimate.",

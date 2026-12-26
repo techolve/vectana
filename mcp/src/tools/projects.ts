@@ -11,8 +11,9 @@ const projectStatus = apiEnum<Schemas["ProjectStatus"]>()([
   "maintenance",
   "on_hold",
   "lost",
+  "completed",
 ]).describe(
-  "Deal stages: inquiry → proposal → negotiation → won (or lost / on_hold). Delivery: development, maintenance. Entering won/development/maintenance records the order date.",
+  "Deal stages: inquiry → proposal → negotiation → won (or lost / on_hold). Delivery: development, maintenance, then completed when the work is finished. Entering won/development/maintenance records the order date. on_hold, lost and completed are archived.",
 );
 const projectMethod = apiEnum<Schemas["ProjectMethod"]>()(["waterfall", "scrum"]);
 const memberRole = apiEnum<Schemas["ProjectRole"]>()(["owner", "member", "viewer"]);

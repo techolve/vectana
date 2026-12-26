@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRightIcon, CheckIcon, PauseIcon, RotateCcwIcon, XIcon } from "lucide-react";
+import { ArrowRightIcon, CheckCheckIcon, CheckIcon, PauseIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
-import { api, DELIVERY_STATUSES, yen, type Estimate, type Project, type ProjectMethod, type ProjectStatus } from "@/lib/api";
+import { api, ARCHIVED_STATUSES, DELIVERY_STATUSES, MANAGED_STATUSES, yen, type Estimate, type Project, type ProjectMethod, type ProjectStatus } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -34,8 +34,8 @@ function endOfNextMonth(iso: string) {
 
 /**
  * Where the project is, and one obvious button to move it on. Each step is
- * also a button for jumping straight to it; 保留 and 失注 sit apart so they
- * are never pressed by mistake.
+ * also a button for jumping straight to it; 保留, 失注 and 完了 sit apart so
+ * they are never pressed by mistake.
  */
 export function StageTrack({ project, onChanged }: { project: Project; onChanged: () => void }) {
   const t = useTranslations();
@@ -47,10 +47,12 @@ export function StageTrack({ project, onChanged }: { project: Project; onChanged
   const canSell = project.can_sell;
   const canDeliver = project.my_level === "manage";
   const allowed = (to: ProjectStatus) =>
-    canSell || (canDeliver && DELIVERY_STATUSES.includes(status) && DELIVERY_STATUSES.includes(to));
+    canSell || (canDeliver && MANAGED_STATUSES.includes(status) && MANAGED_STATUSES.includes(to));
   const idx = STAGES.indexOf(status);
   const next = idx >= 0 && idx < STAGES.length - 1 ? STAGES[idx + 1] : null;
-  const archived = status === "on_hold" || status === "lost";
+  const archived = ARCHIVED_STATUSES.includes(status);
+  const delivering = DELIVERY_STATUSES.includes(status);
+  const completed = status === "completed";
 
   async function move(to: ProjectStatus) {
     if (to === "won" && !DELIVERY_STATUSES.includes(status!)) {
@@ -70,14 +72,28 @@ export function StageTrack({ project, onChanged }: { project: Project; onChanged
     <Card>
       <CardHeader>
         <CardTitle>{t("stage.title")}</CardTitle>
-        {canSell && !archived && !me.is_partner && (
+        {!archived && !me.is_partner && (canSell || (delivering && allowed("completed"))) && (
           <CardAction className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => move("on_hold")}>
-              <PauseIcon /> {t("stage.hold")}
-            </Button>
-            <Button variant="outline" size="sm" className="text-red-700 dark:text-red-400" onClick={() => setDialog("lost")}>
-              <XIcon /> {t("stage.lose")}
-            </Button>
+            {delivering && allowed("completed") && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-emerald-700 dark:text-emerald-400"
+                onClick={() => move("completed")}
+              >
+                <CheckCheckIcon /> {t("stage.complete")}
+              </Button>
+            )}
+            {canSell && (
+              <>
+                <Button variant="outline" size="sm" onClick={() => move("on_hold")}>
+                  <PauseIcon /> {t("stage.hold")}
+                </Button>
+                <Button variant="outline" size="sm" className="text-red-700 dark:text-red-400" onClick={() => setDialog("lost")}>
+                  <XIcon /> {t("stage.lose")}
+                </Button>
+              </>
+            )}
           </CardAction>
         )}
       </CardHeader>
@@ -141,18 +157,29 @@ export function StageTrack({ project, onChanged }: { project: Project; onChanged
           })}
         </ol>
         {archived ? (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg bg-amber-500/10 px-4 py-3">
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-3 rounded-lg px-4 py-3",
+              completed ? "bg-emerald-500/10" : "bg-amber-500/10",
+            )}
+          >
             <div className="min-w-60 flex-1">
-              <p className="font-medium">{t(`stage.archived.${status}`)}</p>
+              <p className="font-medium">{t(`stage.archived.${status as "on_hold" | "lost" | "completed"}`)}</p>
               {status === "lost" && project.lost_reason && (
                 <p className="text-sm text-muted-foreground">{project.lost_reason}</p>
               )}
             </div>
-            {canSell && (
-              <Button variant="outline" onClick={() => move("negotiation")}>
-                <RotateCcwIcon /> {t("stage.reopen")}
-              </Button>
-            )}
+            {completed
+              ? allowed("development") && (
+                  <Button variant="outline" onClick={() => move("development")}>
+                    <RotateCcwIcon /> {t("stage.reopenWork")}
+                  </Button>
+                )
+              : canSell && (
+                  <Button variant="outline" onClick={() => move("negotiation")}>
+                    <RotateCcwIcon /> {t("stage.reopen")}
+                  </Button>
+                )}
           </div>
         ) : (
           next &&
