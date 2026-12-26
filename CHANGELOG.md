@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.2] - 2026-12-26
+
+### Fixed
+
+- Tasks of projects on hold or lost no longer appear in the cross-project task list (dashboard and MCP `list_my_tasks`) (#33)
+- Listing overdue vulnerabilities includes acknowledged hits, as the dashboard count does (#33)
+
+### Security
+
+- Webhook secrets are returned only while the webhook has to be registered by hand, and never through MCP; a new action rotates the secret here and at the provider (#33)
+
 ## [1.5.1] - 2026-12-22
 
 ### Fixed
